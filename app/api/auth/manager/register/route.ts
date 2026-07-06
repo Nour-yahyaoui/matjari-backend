@@ -1,5 +1,5 @@
 // app/api/auth/manager/register/route.ts
-// Complete registration - Manager gets PREMIUM for 14 days
+// COMPLETE FIXED VERSION - Auto-links manager to store
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
@@ -10,90 +10,90 @@ export async function POST(request: NextRequest) {
     const { store_name, owner_name, phone, password, email, address } = await request.json();
 
     // ============================================
-    // VALIDATION
+    // 1. VALIDATION
     // ============================================
 
     if (!store_name || !owner_name || !phone || !password) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'جميع الحقول مطلوبة: اسم المتجر، اسم المالك، الهاتف، كلمة المرور' 
+      return NextResponse.json({
+        success: false,
+        error: 'جميع الحقول مطلوبة: اسم المتجر، اسم المالك، الهاتف، كلمة المرور'
       }, { status: 400 });
     }
 
     const phoneRegex = /^\+216\d{8}$/;
     if (!phoneRegex.test(phone)) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'صيغة الهاتف: +216XXXXXXXX' 
+      return NextResponse.json({
+        success: false,
+        error: 'صيغة الهاتف: +216XXXXXXXX'
       }, { status: 400 });
     }
 
     if (password.length < 6) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'كلمة المرور 6 أحرف على الأقل' 
+      return NextResponse.json({
+        success: false,
+        error: 'كلمة المرور 6 أحرف على الأقل'
       }, { status: 400 });
     }
 
     if (store_name.length < 2) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'اسم المتجر قصير جداً' 
+      return NextResponse.json({
+        success: false,
+        error: 'اسم المتجر قصير جداً'
       }, { status: 400 });
     }
 
     const sql = neon(process.env.DATABASE_URL!);
 
     // ============================================
-    // CHECK IF PHONE EXISTS
+    // 2. CHECK IF PHONE EXISTS
     // ============================================
 
     const [existingStore] = await sql`
       SELECT id FROM stores WHERE phone = ${phone} AND is_deleted = false
     `;
-    
+
     if (existingStore) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'هذا الرقم مسجل مسبقاً' 
+      return NextResponse.json({
+        success: false,
+        error: 'هذا الرقم مسجل مسبقاً'
       }, { status: 409 });
     }
 
     // ============================================
-    // GENERATE STORE CODE
+    // 3. GENERATE STORE CODE
     // ============================================
 
     const storeCode = 'ST' + Date.now().toString(36).toUpperCase().slice(-6);
 
     // ============================================
-    // CREATE STORE WITH PREMIUM PLAN (14 DAYS)
+    // 4. CREATE STORE (Premium, 14 Days)
     // ============================================
 
     const [store] = await sql`
       INSERT INTO stores (
-        name, 
-        owner_name, 
-        phone, 
-        email, 
-        address, 
-        store_code, 
-        plan_type, 
+        name,
+        owner_name,
+        phone,
+        email,
+        address,
+        store_code,
+        plan_type,
         expires_at
       ) VALUES (
-        ${store_name}, 
-        ${owner_name}, 
-        ${phone}, 
-        ${email || null}, 
-        ${address || null}, 
-        ${storeCode}, 
-        'premium',           -- ✅ PREMIUM from day 1
-        NOW() + INTERVAL '14 days'  -- ✅ 14 days free
+        ${store_name},
+        ${owner_name},
+        ${phone},
+        ${email || null},
+        ${address || null},
+        ${storeCode},
+        'premium',
+        NOW() + INTERVAL '14 days'
       )
-      RETURNING *
+      RETURNING id, name, store_code, plan_type, expires_at
     `;
 
     // ============================================
-    // CREATE MANAGER ACCOUNT
+    // 5. CREATE MANAGER
     // ============================================
 
     const bcrypt = await import('bcryptjs');
@@ -101,23 +101,35 @@ export async function POST(request: NextRequest) {
 
     const [manager] = await sql`
       INSERT INTO managers (
-        store_id, 
-        full_name, 
-        phone, 
-        password_hash, 
-        email
+        store_id,
+        full_name,
+        phone,
+        password_hash,
+        email,
+        current_store_id
       ) VALUES (
-        ${store.id}, 
-        ${owner_name}, 
-        ${phone}, 
-        ${passwordHash}, 
-        ${email || null}
+        ${store.id},
+        ${owner_name},
+        ${phone},
+        ${passwordHash},
+        ${email || null},
+        ${store.id}
       )
       RETURNING id, full_name, phone, email
     `;
 
     // ============================================
-    // CREATE DEFAULT ORDER SETTINGS
+    // 6. ✅ LINK MANAGER TO STORE (FIX)
+    // ============================================
+
+    await sql`
+      INSERT INTO store_ownership (store_id, manager_id, is_primary)
+      VALUES (${store.id}, ${manager.id}, true)
+      ON CONFLICT (store_id, manager_id) DO NOTHING
+    `;
+
+    // ============================================
+    // 7. CREATE DEFAULT ORDER SETTINGS
     // ============================================
 
     await sql`
@@ -134,10 +146,11 @@ export async function POST(request: NextRequest) {
         0,
         0
       )
+      ON CONFLICT (store_id) DO NOTHING
     `;
 
     // ============================================
-    // GENERATE JWT TOKEN
+    // 8. GENERATE JWT TOKEN
     // ============================================
 
     const token = await new SignJWT({
@@ -145,14 +158,14 @@ export async function POST(request: NextRequest) {
       storeId: store.id,
       userType: 'manager',
       storeName: store.name,
-      planType: 'premium'  // ✅ PREMIUM in token
+      planType: 'premium'
     })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setExpirationTime('7d')
-    .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
+      .setProtectedHeader({ alg: 'HS256' })
+      .setExpirationTime('7d')
+      .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
 
     // ============================================
-    // RESPONSE
+    // 9. RESPONSE
     // ============================================
 
     return NextResponse.json({
@@ -168,7 +181,7 @@ export async function POST(request: NextRequest) {
         storeId: store.id,
         storeName: store.name,
         storeCode: store.store_code,
-        planType: 'premium',  // ✅ PREMIUM
+        planType: 'premium',
         expiresAt: store.expires_at,
         isActive: true
       }
@@ -176,9 +189,9 @@ export async function POST(request: NextRequest) {
 
   } catch (error: any) {
     console.error('Manager register error:', error.message);
-    return NextResponse.json({ 
-      success: false, 
-      error: 'حدث خطأ في الخادم' 
+    return NextResponse.json({
+      success: false,
+      error: 'حدث خطأ في الخادم'
     }, { status: 500 });
   }
 }

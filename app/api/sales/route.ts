@@ -1,6 +1,6 @@
 // app/api/sales/route.ts
 // COMPLETE SALES CRUD - GET, POST, DELETE
-// With Audit Logging, Rate Limiting, and Error Handling
+// With Rate Limiting (100/min), Audit Logging, and Error Handling
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
@@ -22,19 +22,16 @@ const CreateSaleSchema = z.object({
   selling_price: z.number().positive('سعر البيع مطلوب'),
 });
 
-const DeleteSaleSchema = z.object({
-  sale_id: z.string().uuid('معرف البيع غير صحيح'),
-});
-
 // ============================================
 // GET SALES
 // ============================================
 
 export async function GET(request: NextRequest) {
   try {
+    // ✅ Rate limiting: 100 requests per minute
     const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 100);
     if (!rateCheck.allowed) {
-      return NextResponse.json({ success: false, error: 'محاولات كثيرة' }, { status: 429 });
+      return NextResponse.json({ success: false, error: 'محاولات كثيرة. حاول بعد دقيقة' }, { status: 429 });
     }
 
     const auth = await verifyAuth(request);
@@ -122,13 +119,18 @@ export async function GET(request: NextRequest) {
 
 // ============================================
 // CREATE SALE (POST) - Audited
+// ✅ Rate Limit: 100 requests per minute (DOUBLED)
 // ============================================
 
 export async function POST(request: NextRequest) {
   try {
-    const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 50);
+    // ✅ Rate limiting - 100 requests per minute (DOUBLED from 50)
+    const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 100);
     if (!rateCheck.allowed) {
-      return NextResponse.json({ success: false, error: 'محاولات كثيرة' }, { status: 429 });
+      return NextResponse.json({ 
+        success: false, 
+        error: 'محاولات كثيرة. حاول بعد دقيقة' 
+      }, { status: 429 });
     }
 
     const auth = await verifyAuth(request);
@@ -342,13 +344,15 @@ export async function POST(request: NextRequest) {
 
 // ============================================
 // DELETE SALE - Audited (Soft Delete with Stock Return)
+// ✅ Rate Limit: 30 requests per minute
 // ============================================
 
 export async function DELETE(request: NextRequest) {
   try {
+    // Rate limiting: 30 requests per minute
     const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 30);
     if (!rateCheck.allowed) {
-      return NextResponse.json({ success: false, error: 'محاولات كثيرة' }, { status: 429 });
+      return NextResponse.json({ success: false, error: 'محاولات كثيرة. حاول بعد دقيقة' }, { status: 429 });
     }
 
     const auth = await verifyAuth(request);
