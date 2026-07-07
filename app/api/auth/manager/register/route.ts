@@ -1,12 +1,26 @@
 // app/api/auth/manager/register/route.ts
-// COMPLETE FIXED VERSION - Auto-links manager to store
-
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 import { SignJWT } from 'jose';
+import { rateLimit } from '@/lib/rate-limit';
+import { audit, AUDIT_ACTIONS } from '@/lib/audit';
 
 export async function POST(request: NextRequest) {
   try {
+    // ✅ Rate Limiting (5 attempts per minute - stricter for managers)
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0] || 'anonymous';
+    const rateCheck = await rateLimit(`register:manager:${ip}`, 60000, 5);
+    
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: `محاولات كثيرة. حاول بعد ${Math.ceil((rateCheck.resetTime - Date.now()) / 1000)} ثانية` 
+        },
+        { status: 429 }
+      );
+    }
+
     const { store_name, owner_name, phone, password, email, address } = await request.json();
 
     // ============================================
@@ -119,7 +133,7 @@ export async function POST(request: NextRequest) {
     `;
 
     // ============================================
-    // 6. ✅ LINK MANAGER TO STORE (FIX)
+    // 6. LINK MANAGER TO STORE
     // ============================================
 
     await sql`
@@ -165,10 +179,34 @@ export async function POST(request: NextRequest) {
       .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
 
     // ============================================
-    // 9. RESPONSE
+    // 9. ✅ AUDIT: Registration
     // ============================================
 
-    return NextResponse.json({
+    await audit(
+      request,
+      {
+        userId: manager.id,
+        storeId: store.id,
+        userType: 'manager'
+      },
+      AUDIT_ACTIONS.REGISTER,
+      'user',
+      manager.id,
+      {
+        store_name,
+        owner_name,
+        phone,
+        email,
+        store_code: store.store_code,
+        plan_type: 'premium'
+      }
+    );
+
+    // ============================================
+    // 10. RESPONSE WITH RATE LIMIT HEADERS
+    // ============================================
+
+    const response = NextResponse.json({
       success: true,
       message: 'تم إنشاء المتجر بنجاح مع 14 يوم اشتراك مميز',
       token,
@@ -186,6 +224,13 @@ export async function POST(request: NextRequest) {
         isActive: true
       }
     }, { status: 201 });
+
+    // Rate limit headers
+    response.headers.set('X-RateLimit-Limit', rateCheck.limit.toString());
+    response.headers.set('X-RateLimit-Remaining', rateCheck.remaining.toString());
+    response.headers.set('X-RateLimit-Reset', Math.ceil(rateCheck.resetTime / 1000).toString());
+
+    return response;
 
   } catch (error: any) {
     console.error('Manager register error:', error.message);
