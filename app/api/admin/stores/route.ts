@@ -1,18 +1,16 @@
 // app/api/admin/stores/route.ts
-// ✅ WITH SERVER-SIDE PAGINATION - USING .query() METHOD
+// ✅ ONLY PRIMARY STORES
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(request: NextRequest) {
   try {
-    // ✅ Check admin token
     const authHeader = request.headers.get('authorization');
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return NextResponse.json({ success: false, error: 'غير مصرح' }, { status: 401 });
     }
 
-    // ✅ Get pagination params from URL
     const searchParams = request.nextUrl.searchParams;
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '10');
@@ -20,10 +18,18 @@ export async function GET(request: NextRequest) {
     
     const offset = (page - 1) * limit;
 
+    if (!process.env.DATABASE_URL) {
+      console.error('❌ DATABASE_URL is not set');
+      return NextResponse.json({ 
+        success: false, 
+        error: 'Database configuration missing' 
+      }, { status: 500 });
+    }
+
     const sql = neon(process.env.DATABASE_URL!);
 
-    // ✅ Build WHERE clause with parameterized queries
-    let whereClause = 'WHERE s.is_deleted = false';
+    // ✅ Build WHERE clause - ONLY PRIMARY STORES
+    let whereClause = 'WHERE s.is_deleted = false AND so.is_primary = true';
     const params: any[] = [];
     let paramIndex = 1;
     
@@ -39,19 +45,19 @@ export async function GET(request: NextRequest) {
       paramIndex++;
     }
 
-    // ✅ Build COUNT query with parameterized placeholders
+    // ✅ Count query - Only primary stores
     const countQuery = `
       SELECT COUNT(*) as total
       FROM stores s
+      INNER JOIN store_ownership so ON so.store_id = s.id
       ${whereClause}
     `;
     
-    // Use sql.query() for parameterized queries
     const countResult = await sql.query(countQuery, params);
     const total = parseInt(countResult[0]?.total || '0');
     const totalPages = Math.ceil(total / limit);
 
-    // ✅ Build MAIN query with parameterized placeholders
+    // ✅ Main query - Only primary stores with is_primary = true
     const mainQuery = `
       SELECT 
         s.id,
@@ -66,21 +72,16 @@ export async function GET(request: NextRequest) {
         s.phone,
         s.email,
         s.address,
-        EXISTS (
-          SELECT 1 FROM store_ownership so 
-          WHERE so.store_id = s.id AND so.is_primary = true
-        ) as is_primary
+        TRUE as is_primary
       FROM stores s
+      INNER JOIN store_ownership so ON so.store_id = s.id
       ${whereClause}
       ORDER BY s.created_at DESC
       LIMIT $${paramIndex} 
       OFFSET $${paramIndex + 1}
     `;
 
-    // Add pagination params
     const allParams = [...params, limit, offset];
-    
-    // Use sql.query() for parameterized queries
     const stores = await sql.query(mainQuery, allParams);
 
     return NextResponse.json({
@@ -98,7 +99,6 @@ export async function GET(request: NextRequest) {
 
   } catch (error: any) {
     console.error('Admin stores error:', error.message);
-    console.error('Full error:', error);
     return NextResponse.json({
       success: false,
       error: error.message || 'حدث خطأ',

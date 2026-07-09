@@ -1,5 +1,5 @@
 // app/admin/page.tsx
-// ✅ WITH EXPIRE BUTTON
+// ✅ COMPLETE ADMIN PANEL - Extend + Expire + Reset Password + Change Plan
 
 'use client';
 
@@ -93,6 +93,20 @@ const Icons = {
       <line x1="12" y1="16" x2="12.01" y2="16" />
     </svg>
   ),
+  Plan: () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="2" y="3" width="20" height="18" rx="2" ry="2" />
+      <line x1="2" y1="9" x2="22" y2="9" />
+      <line x1="2" y1="15" x2="22" y2="15" />
+      <line x1="9" y1="21" x2="9" y2="9" />
+      <line x1="15" y1="21" x2="15" y2="9" />
+    </svg>
+  ),
+  Key: () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+    </svg>
+  ),
   Close: () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <line x1="18" y1="6" x2="6" y2="18" />
@@ -122,6 +136,7 @@ const SkeletonRow = () => (
     <td style={styles.skeletonCell}><div style={styles.skeleton}></div></td>
     <td style={styles.skeletonCell}><div style={styles.skeleton}></div></td>
     <td style={styles.skeletonCell}><div style={styles.skeleton}></div></td>
+    <td style={styles.skeletonCell}><div style={styles.skeleton}></div></td>
   </tr>
 );
 
@@ -129,22 +144,34 @@ const SkeletonRow = () => (
 // MAIN ADMIN PAGE
 // ============================================
 export default function AdminPage() {
+  // ===== AUTH STATE =====
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [token, setToken] = useState('');
+  
+  // ===== DATA STATE =====
   const [stores, setStores] = useState<Store[]>([]);
   const [error, setError] = useState('');
-  const [token, setToken] = useState('');
   const [selectedStore, setSelectedStore] = useState<Store | null>(null);
   const [extendDays, setExtendDays] = useState(30);
   const [showExtendModal, setShowExtendModal] = useState(false);
   const [showExpireModal, setShowExpireModal] = useState(false);
+  const [showResetPasswordModal, setShowResetPasswordModal] = useState(false);
+  const [showChangePlanModal, setShowChangePlanModal] = useState(false);
   const [expireDays, setExpireDays] = useState(1);
+  const [newPassword, setNewPassword] = useState('');
+  const [selectedPlan, setSelectedPlan] = useState('premium');
   const [updateAll, setUpdateAll] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isExtending, setIsExtending] = useState(false);
   const [isExpiring, setIsExpiring] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [isChangingPlan, setIsChangingPlan] = useState(false);
+  const [resetPasswordError, setResetPasswordError] = useState('');
+  const [resetPasswordSuccess, setResetPasswordSuccess] = useState('');
 
   // ===== PAGINATION STATE =====
   const [currentPage, setCurrentPage] = useState(1);
@@ -198,6 +225,9 @@ export default function AdminPage() {
         });
       } else {
         setError(data.error || 'Failed to load stores');
+        if (data.error === 'غير مصرح' || data.error === 'Unauthorized') {
+          handleLogout();
+        }
       }
     } catch (err) {
       setError('Connection failed');
@@ -312,6 +342,89 @@ export default function AdminPage() {
   };
 
   // ============================================
+  // CHANGE PLAN
+  // ============================================
+  const handleChangePlan = async () => {
+    if (!selectedStore) return;
+
+    setIsChangingPlan(true);
+    try {
+      const res = await fetch('/api/admin/change-plan', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          store_id: selectedStore.id,
+          plan_type: selectedPlan,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        alert(`✅ Plan changed from ${data.old_plan} to ${data.new_plan}`);
+        setShowChangePlanModal(false);
+        setSelectedStore(null);
+        fetchStores(token, currentPage, searchQuery);
+      } else {
+        alert(`❌ ${data.error}`);
+      }
+    } catch (err: any) {
+      alert('❌ Error: ' + (err.message || 'Connection failed'));
+    }
+    setIsChangingPlan(false);
+  };
+
+  // ============================================
+  // RESET PASSWORD
+  // ============================================
+  const handleResetPassword = async () => {
+    if (!selectedStore) return;
+
+    if (!newPassword || newPassword.length < 6) {
+      setResetPasswordError('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+      return;
+    }
+
+    setIsResetting(true);
+    setResetPasswordError('');
+    setResetPasswordSuccess('');
+
+    try {
+      const res = await fetch('/api/admin/reset-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          store_id: selectedStore.id,
+          new_password: newPassword,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        setResetPasswordSuccess(`✅ تم إعادة تعيين كلمة المرور بنجاح للمدير ${data.manager.full_name}`);
+        setTimeout(() => {
+          setShowResetPasswordModal(false);
+          setNewPassword('');
+          setResetPasswordSuccess('');
+          setSelectedStore(null);
+        }, 2000);
+      } else {
+        setResetPasswordError(`❌ ${data.error}`);
+      }
+    } catch (err: any) {
+      setResetPasswordError('❌ خطأ في الاتصال');
+    }
+    setIsResetting(false);
+  };
+
+  // ============================================
   // LOGOUT
   // ============================================
   const handleLogout = () => {
@@ -355,9 +468,13 @@ export default function AdminPage() {
     if (savedToken) {
       setToken(savedToken);
       setIsAuthenticated(true);
-      fetchStores(savedToken, 1, '');
+      fetchStores(savedToken, 1, '')
+        .finally(() => {
+          setIsCheckingAuth(false);
+        });
     } else {
-      setIsLoading(false);
+      setIsAuthenticated(false);
+      setIsCheckingAuth(false);
     }
   }, []);
 
@@ -395,6 +512,20 @@ export default function AdminPage() {
     const map: Record<string, string> = { trial: '#6B7280', basic: '#8B5CF6', medium: '#F59E0B', premium: '#3B82F6' };
     return map[plan] || '#6B7280';
   };
+
+  // ============================================
+  // SHOW LOADING WHILE CHECKING AUTH
+  // ============================================
+  if (isCheckingAuth) {
+    return (
+      <div style={styles.container}>
+        <div style={styles.loadingContainer}>
+          <div style={styles.loadingSpinner}></div>
+          <p style={styles.loadingText}>Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   // ============================================
   // RENDER LOGIN
@@ -516,7 +647,7 @@ export default function AdminPage() {
                 <th style={styles.th}>Plan</th>
                 <th style={styles.th}>Status</th>
                 <th style={styles.th}>Expires</th>
-                <th style={styles.th} colSpan={2}>Actions</th>
+                <th style={styles.th} colSpan={4}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -525,7 +656,7 @@ export default function AdminPage() {
                   <SkeletonRow /><SkeletonRow /><SkeletonRow /><SkeletonRow /><SkeletonRow />
                 </>
               ) : stores.length === 0 ? (
-                <tr><td colSpan={6} style={styles.empty}>No stores found</td></tr>
+                <tr><td colSpan={8} style={styles.empty}>No stores found</td></tr>
               ) : (
                 stores.map((store) => {
                   const days = getDaysLeft(store.expires_at);
@@ -559,23 +690,39 @@ export default function AdminPage() {
                         </span>
                       </td>
                       <td style={styles.td}>
-                        <button style={styles.extendBtn} onClick={() => {
-                          setSelectedStore(store);
-                          setExtendDays(30);
-                          setUpdateAll(false);
-                          setShowExtendModal(true);
-                        }}>
-                          <Icons.Extend />
-                        </button>
-                      </td>
-                      <td style={styles.td}>
-                        <button style={styles.expireBtn} onClick={() => {
-                          setSelectedStore(store);
-                          setExpireDays(1);
-                          setShowExpireModal(true);
-                        }}>
-                          <Icons.Expire />
-                        </button>
+                        <div style={styles.actionButtons}>
+                          <button style={styles.extendBtn} onClick={() => {
+                            setSelectedStore(store);
+                            setExtendDays(30);
+                            setUpdateAll(false);
+                            setShowExtendModal(true);
+                          }}>
+                            <Icons.Extend />
+                          </button>
+                          <button style={styles.planBtn} onClick={() => {
+                            setSelectedStore(store);
+                            setSelectedPlan(store.plan_type || 'premium');
+                            setShowChangePlanModal(true);
+                          }}>
+                            <Icons.Plan />
+                          </button>
+                          <button style={styles.expireBtn} onClick={() => {
+                            setSelectedStore(store);
+                            setExpireDays(1);
+                            setShowExpireModal(true);
+                          }}>
+                            <Icons.Expire />
+                          </button>
+                          <button style={styles.resetPasswordBtn} onClick={() => {
+                            setSelectedStore(store);
+                            setNewPassword('');
+                            setResetPasswordError('');
+                            setResetPasswordSuccess('');
+                            setShowResetPasswordModal(true);
+                          }}>
+                            <Icons.Key />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -708,6 +855,190 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
+      {/* Change Plan Modal */}
+      {showChangePlanModal && selectedStore && (
+        <div style={styles.modalOverlay} onClick={() => setShowChangePlanModal(false)}>
+          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <div style={styles.modalHeader}>
+              <h3 style={styles.modalTitle}>📋 Change Plan</h3>
+              <button style={styles.modalClose} onClick={() => setShowChangePlanModal(false)}>
+                <Icons.Close />
+              </button>
+            </div>
+            
+            <div style={styles.modalInfo}>
+              <div style={styles.modalInfoRow}>
+                <span style={styles.modalInfoLabel}>Store</span>
+                <span style={styles.modalInfoValue}>{selectedStore.name}</span>
+              </div>
+              <div style={styles.modalInfoRow}>
+                <span style={styles.modalInfoLabel}>Current Plan</span>
+                <span style={styles.modalInfoValue}>
+                  <span style={{...styles.planBadge, 
+                    backgroundColor: getPlanColor(selectedStore.plan_type) + '15', 
+                    color: getPlanColor(selectedStore.plan_type)
+                  }}>
+                    {getPlanLabel(selectedStore.plan_type)}
+                  </span>
+                </span>
+              </div>
+              <div style={styles.modalInfoRow}>
+                <span style={styles.modalInfoLabel}>Expires</span>
+                <span style={styles.modalInfoValue}>{formatDate(selectedStore.expires_at)}</span>
+              </div>
+            </div>
+
+            <div style={styles.planSelectionContainer}>
+              <label style={styles.planSelectionLabel}>Select New Plan:</label>
+              <div style={styles.planGrid}>
+                <button 
+                  style={{
+                    ...styles.planOptionBtn,
+                    ...(selectedPlan === 'trial' ? styles.planOptionSelected : {}),
+                    borderColor: selectedPlan === 'trial' ? '#6B7280' : '#e2e8f0',
+                    background: selectedPlan === 'trial' ? '#6B728015' : 'transparent',
+                  }}
+                  onClick={() => setSelectedPlan('trial')}
+                >
+                  <div style={styles.planOptionName}>Trial</div>
+                  <div style={styles.planOptionPrice}>Free</div>
+                </button>
+                <button 
+                  style={{
+                    ...styles.planOptionBtn,
+                    ...(selectedPlan === 'basic' ? styles.planOptionSelected : {}),
+                    borderColor: selectedPlan === 'basic' ? '#8B5CF6' : '#e2e8f0',
+                    background: selectedPlan === 'basic' ? '#8B5CF615' : 'transparent',
+                  }}
+                  onClick={() => setSelectedPlan('basic')}
+                >
+                  <div style={styles.planOptionName}>Basic</div>
+                  <div style={styles.planOptionPrice}>$29/mo</div>
+                </button>
+                <button 
+                  style={{
+                    ...styles.planOptionBtn,
+                    ...(selectedPlan === 'medium' ? styles.planOptionSelected : {}),
+                    borderColor: selectedPlan === 'medium' ? '#F59E0B' : '#e2e8f0',
+                    background: selectedPlan === 'medium' ? '#F59E0B15' : 'transparent',
+                  }}
+                  onClick={() => setSelectedPlan('medium')}
+                >
+                  <div style={styles.planOptionName}>Medium</div>
+                  <div style={styles.planOptionPrice}>$59/mo</div>
+                </button>
+                <button 
+                  style={{
+                    ...styles.planOptionBtn,
+                    ...(selectedPlan === 'premium' ? styles.planOptionSelected : {}),
+                    borderColor: selectedPlan === 'premium' ? '#3B82F6' : '#e2e8f0',
+                    background: selectedPlan === 'premium' ? '#3B82F615' : 'transparent',
+                  }}
+                  onClick={() => setSelectedPlan('premium')}
+                >
+                  <div style={styles.planOptionName}>Premium</div>
+                  <div style={styles.planOptionPrice}>$99/mo</div>
+                </button>
+              </div>
+            </div>
+
+            <div style={styles.modalActions}>
+              <button 
+                style={styles.changePlanConfirmBtn} 
+                onClick={handleChangePlan} 
+                disabled={isChangingPlan || selectedPlan === selectedStore?.plan_type}
+              >
+                {isChangingPlan ? <Icons.Loading /> : 'Change Plan'}
+              </button>
+              <button 
+                style={styles.cancelBtn} 
+                onClick={() => {
+                  setShowChangePlanModal(false);
+                  setSelectedStore(null);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {showResetPasswordModal && selectedStore && (
+        <div style={styles.modalOverlay} onClick={() => setShowResetPasswordModal(false)}>
+          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <div style={styles.modalHeader}>
+              <h3 style={styles.modalTitle}>🔑 Reset Password</h3>
+              <button style={styles.modalClose} onClick={() => {
+                setShowResetPasswordModal(false);
+                setNewPassword('');
+                setResetPasswordError('');
+                setResetPasswordSuccess('');
+              }}>
+                <Icons.Close />
+              </button>
+            </div>
+            
+            <div style={styles.modalInfo}>
+              <div style={styles.modalInfoRow}>
+                <span style={styles.modalInfoLabel}>Store</span>
+                <span style={styles.modalInfoValue}>{selectedStore.name}</span>
+              </div>
+              <div style={styles.modalInfoRow}>
+                <span style={styles.modalInfoLabel}>Manager</span>
+                <span style={styles.modalInfoValue}>{selectedStore.owner_name}</span>
+              </div>
+              <div style={styles.modalInfoRow}>
+                <span style={styles.modalInfoLabel}>Phone</span>
+                <span style={styles.modalInfoValue}>{selectedStore.phone}</span>
+              </div>
+            </div>
+
+            <div style={styles.passwordInputContainer}>
+              <label style={styles.passwordInputLabel}>New Password</label>
+              <input
+                type="text"
+                placeholder="Enter new password (min 6 characters)"
+                value={newPassword}
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
+                  setResetPasswordError('');
+                }}
+                style={styles.passwordInput}
+              />
+              {resetPasswordError && (
+                <div style={styles.errorText}>{resetPasswordError}</div>
+              )}
+              {resetPasswordSuccess && (
+                <div style={styles.successText}>{resetPasswordSuccess}</div>
+              )}
+            </div>
+
+            <div style={styles.modalActions}>
+              <button 
+                style={styles.resetPasswordConfirmBtn} 
+                onClick={handleResetPassword} 
+                disabled={isResetting || !newPassword}
+              >
+                {isResetting ? <Icons.Loading /> : 'Reset Password'}
+              </button>
+              <button 
+                style={styles.cancelBtn} 
+                onClick={() => {
+                  setShowResetPasswordModal(false);
+                  setNewPassword('');
+                  setResetPasswordError('');
+                  setResetPasswordSuccess('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -722,6 +1053,26 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '12px',
     fontFamily: 'system-ui, -apple-system, sans-serif',
     color: '#0f172a',
+  },
+  loadingContainer: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: '100vh',
+  },
+  loadingSpinner: {
+    width: '40px',
+    height: '40px',
+    border: '4px solid #e2e8f0',
+    borderTop: '4px solid #0f172a',
+    borderRadius: '50%',
+    animation: 'spin 0.8s linear infinite',
+  },
+  loadingText: {
+    marginTop: '16px',
+    color: '#64748b',
+    fontSize: '14px',
   },
   loginBox: {
     maxWidth: '400px',
@@ -887,7 +1238,7 @@ const styles: Record<string, React.CSSProperties> = {
     width: '100%', 
     borderCollapse: 'collapse', 
     fontSize: '13px',
-    minWidth: '550px',
+    minWidth: '650px',
   },
   th: {
     textAlign: 'left',
@@ -943,6 +1294,12 @@ const styles: Record<string, React.CSSProperties> = {
   expiredRow: { background: '#fef2f2' },
   soonRow: { background: '#fffbeb' },
   empty: { textAlign: 'center', color: '#94a3b8', padding: '30px 10px' },
+  actionButtons: {
+    display: 'flex',
+    gap: '6px',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
   extendBtn: {
     display: 'flex',
     alignItems: 'center',
@@ -958,6 +1315,21 @@ const styles: Record<string, React.CSSProperties> = {
     width: '32px',
     height: '32px',
   },
+  planBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '6px 10px',
+    background: '#e0f2fe',
+    color: '#0284c7',
+    border: 'none',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    fontSize: '13px',
+    fontWeight: '600',
+    width: '32px',
+    height: '32px',
+  },
   expireBtn: {
     display: 'flex',
     alignItems: 'center',
@@ -965,6 +1337,21 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '6px 10px',
     background: '#fef2f2',
     color: '#EF4444',
+    border: 'none',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    fontSize: '13px',
+    fontWeight: '600',
+    width: '32px',
+    height: '32px',
+  },
+  resetPasswordBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '6px 10px',
+    background: '#fef3c7',
+    color: '#D97706',
     border: 'none',
     borderRadius: '6px',
     cursor: 'pointer',
@@ -1136,6 +1523,44 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: '500',
     textAlign: 'center',
   },
+  planSelectionContainer: {
+    marginBottom: '16px',
+  },
+  planSelectionLabel: {
+    display: 'block',
+    fontSize: '13px',
+    fontWeight: '600',
+    color: '#475569',
+    marginBottom: '8px',
+  },
+  planGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, 1fr)',
+    gap: '8px',
+  },
+  planOptionBtn: {
+    padding: '12px',
+    border: '2px solid #e2e8f0',
+    borderRadius: '10px',
+    cursor: 'pointer',
+    textAlign: 'center',
+    transition: 'all 0.2s',
+    background: 'transparent',
+  },
+  planOptionSelected: {
+    borderColor: '#0f172a',
+    boxShadow: '0 0 0 3px rgba(15, 23, 42, 0.1)',
+  },
+  planOptionName: {
+    fontSize: '14px',
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  planOptionPrice: {
+    fontSize: '12px',
+    color: '#64748b',
+    marginTop: '4px',
+  },
   extendCustom: { 
     display: 'flex', 
     alignItems: 'center', 
@@ -1156,6 +1581,36 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: '8px',
     fontSize: '14px',
     textAlign: 'center',
+  },
+  passwordInputContainer: {
+    marginBottom: '16px',
+  },
+  passwordInputLabel: {
+    display: 'block',
+    fontSize: '13px',
+    fontWeight: '600',
+    color: '#475569',
+    marginBottom: '6px',
+  },
+  passwordInput: {
+    width: '100%',
+    padding: '10px 12px',
+    background: '#f1f5f9',
+    border: '1px solid #e2e8f0',
+    borderRadius: '8px',
+    fontSize: '14px',
+    color: '#0f172a',
+    outline: 'none',
+  },
+  errorText: {
+    color: '#EF4444',
+    fontSize: '13px',
+    marginTop: '4px',
+  },
+  successText: {
+    color: '#10B981',
+    fontSize: '13px',
+    marginTop: '4px',
   },
   modalActions: { 
     display: 'grid', 
@@ -1183,6 +1638,34 @@ const styles: Record<string, React.CSSProperties> = {
     gap: '6px',
     padding: '10px',
     background: '#EF4444',
+    color: 'white',
+    border: 'none',
+    borderRadius: '10px',
+    cursor: 'pointer',
+    fontWeight: '600',
+    fontSize: '14px',
+  },
+  changePlanConfirmBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    padding: '10px',
+    background: '#0284c7',
+    color: 'white',
+    border: 'none',
+    borderRadius: '10px',
+    cursor: 'pointer',
+    fontWeight: '600',
+    fontSize: '14px',
+  },
+  resetPasswordConfirmBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    padding: '10px',
+    background: '#D97706',
     color: 'white',
     border: 'none',
     borderRadius: '10px',
@@ -1218,6 +1701,9 @@ if (typeof document !== 'undefined') {
     }
     input:focus { border-color: #0f172a !important; box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.1) !important; }
     button:hover { opacity: 0.85; }
+    @media (max-width: 768px) {
+      .actionButtons { flex-wrap: wrap; }
+    }
   `;
   document.head.appendChild(style);
 }
