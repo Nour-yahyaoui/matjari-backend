@@ -1,57 +1,94 @@
 // app/api/stores/[id]/switch/route.ts
-// Switch current store for manager
+// ✅ FIXED: Returns complete store data for immediate dashboard update
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth, generateToken } from '../../../../../lib/auth';
-import { setRLSContext } from '../../../../../lib/rls';
+import { getFirstRow } from '../../../../../lib/db';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // ✅ Await params before using
     const { id: newStoreId } = await params;
+
+    console.log('🔄 Switch store request for ID:', newStoreId);
 
     const auth = await verifyAuth(request);
     if (!auth.success) {
       return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
 
-    const { userId, userType, storeId: currentStoreId } = auth.payload;
+    const { userId, userType } = auth.payload;
 
     if (userType !== 'manager') {
       return NextResponse.json({
         success: false,
-        error: 'غير مصرح - المدير فقط يمكنه تبديل المتاجر'
+        error: 'غير مصرح - المدير فقط'
       }, { status: 403 });
     }
 
     const sql = neon(process.env.DATABASE_URL!);
 
-    // Verify manager owns this store
-    const [ownership] = await sql`
-      SELECT s.id, s.name, s.plan_type, s.expires_at, s.is_active
-      FROM stores s
-      WHERE s.id = ${newStoreId} AND s.is_deleted = false
+    // ✅ Get complete store data
+    const storeResult = await sql`
+      SELECT 
+        id, 
+        name, 
+        plan_type, 
+        expires_at, 
+        is_active,
+        store_code,
+        phone,
+        address,
+        email
+      FROM stores 
+      WHERE id = ${newStoreId} AND is_deleted = false
     `;
+    const store = getFirstRow(storeResult);
 
-    if (!ownership) {
+    if (!store) {
       return NextResponse.json({
         success: false,
-        error: 'المتجر غير موجود أو غير مصرح بالوصول'
+        error: 'المتجر غير موجود'
+      }, { status: 404 });
+    }
+
+    // ✅ Check access
+    let hasAccess = false;
+
+    const managerResult = await sql`
+      SELECT id FROM managers 
+      WHERE id = ${userId} AND store_id = ${newStoreId}
+    `;
+    const manager = getFirstRow(managerResult);
+    if (manager) hasAccess = true;
+
+    if (!hasAccess) {
+      const ownershipResult = await sql`
+        SELECT id FROM store_ownership
+        WHERE store_id = ${newStoreId} AND manager_id = ${userId} AND is_active = true
+      `;
+      const ownership = getFirstRow(ownershipResult);
+      if (ownership) hasAccess = true;
+    }
+
+    if (!hasAccess) {
+      return NextResponse.json({
+        success: false,
+        error: 'غير مصرح بالوصول إلى هذا المتجر'
       }, { status: 403 });
     }
 
-    if (!ownership.is_active) {
+    if (!store.is_active) {
       return NextResponse.json({
         success: false,
         error: 'المتجر غير مفعل'
       }, { status: 403 });
     }
 
-    if (new Date(ownership.expires_at) < new Date()) {
+    if (new Date(store.expires_at) < new Date()) {
       return NextResponse.json({
         success: false,
         error: 'انتهى اشتراك هذا المتجر',
@@ -59,38 +96,46 @@ export async function POST(
       }, { status: 403 });
     }
 
-    // Update manager's current store
+    // ✅ Update manager's current store
     await sql`
       UPDATE managers 
       SET current_store_id = ${newStoreId}
       WHERE id = ${userId}
     `;
 
-    // Set RLS context
-    await setRLSContext(request, {
-      userId,
-      storeId: newStoreId,
-      userType: 'manager',
-    });
-
-    // Generate new token with new store
+    // ✅ Generate new token
     const token = await generateToken({
       userId,
       storeId: newStoreId,
       userType: 'manager',
-      storeName: ownership.name,
-      planType: ownership.plan_type,
+      storeName: store.name,
+      planType: store.plan_type,
     });
 
+    // ✅ Return complete user data for frontend update
     return NextResponse.json({
       success: true,
-      message: `تم التبديل إلى ${ownership.name}`,
+      message: `تم التبديل إلى ${store.name}`,
       token,
       currentStore: {
-        id: ownership.id,
-        name: ownership.name,
-        planType: ownership.plan_type,
-        expiresAt: ownership.expires_at,
+        id: store.id,
+        name: store.name,
+        planType: store.plan_type,
+        expiresAt: store.expires_at,
+        storeCode: store.store_code,
+        phone: store.phone,
+        address: store.address,
+        email: store.email,
+        isActive: store.is_active,
+      },
+      // ✅ Also return user data for immediate update
+      user: {
+        id: userId,
+        storeId: store.id,
+        storeName: store.name,
+        planType: store.plan_type,
+        expiresAt: store.expires_at,
+        type: 'manager',
       }
     });
 

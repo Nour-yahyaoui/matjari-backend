@@ -1,13 +1,10 @@
 // app/api/dashboard/stats/route.ts
-// ✅ COMPLETE FIX - No net_profit dependency
+// ✅ FULL FIXED - Always returns fresh data for current store
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth, checkPlanExpiry } from '../../../../lib/auth';
-
-// ============================================
-// DASHBOARD STATS - FIXED
-// ============================================
+import { getFirstRow } from '../../../../lib/db';
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,7 +16,22 @@ export async function GET(request: NextRequest) {
     const { userId, storeId, userType } = auth.payload;
     const sql = neon(process.env.DATABASE_URL!);
 
-    // Check plan expiry (skip for clients)
+    // ✅ Always get fresh store data
+    const storeResult = await sql`
+      SELECT id, name, plan_type, expires_at, is_active 
+      FROM stores 
+      WHERE id = ${storeId} AND is_deleted = false
+    `;
+    const store = getFirstRow(storeResult);
+
+    if (!store) {
+      return NextResponse.json({
+        success: false,
+        error: 'المتجر غير موجود'
+      }, { status: 404 });
+    }
+
+    // Check plan expiry for non-clients
     if (userType !== 'client') {
       const planCheck = await checkPlanExpiry(sql, storeId);
       if (!planCheck.valid) {
@@ -31,23 +43,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Build permissions
-    const permissions = {
-      canViewDashboard: true,
-      canViewSales: true,
-      canViewProducts: true,
-      canViewOrders: true,
-      canViewEmployees: userType === 'manager',
-      canViewReports: userType === 'manager',
-      canViewClients: userType === 'manager',
-      canViewStock: true,
-      canViewDebts: userType === 'manager',
-      canManageStock: userType !== 'client',
-      canSell: userType !== 'client',
-      canViewDamage: userType !== 'client',
-    };
-
-    // ✅ FIXED: Get store stats - no net_profit column
+    // ✅ Get fresh stats based on storeId
     const [stats] = await sql`
       SELECT
         (SELECT COUNT(*) FROM products WHERE store_id = ${storeId} AND is_archived = false) as products_count,
@@ -63,59 +59,54 @@ export async function GET(request: NextRequest) {
         COALESCE((SELECT SUM(cost_price * quantity) FROM losses WHERE store_id = ${storeId} AND DATE(occurred_at) = CURRENT_DATE), 0) as today_losses_cost
     `;
 
-    // ✅ FIXED: Try to get financial data, but don't fail if table doesn't exist
-    let todayNetProfit = 0;
-    let todayGrossProfit = 0;
+    // ✅ Build permissions based on plan
+    const planType = store.plan_type || 'basic';
+    const permissions = {
+      canViewDashboard: true,
+      canViewSales: true,
+      canViewProducts: true,
+      canViewOrders: true,
+      canViewStock: true,
+      canViewDamage: true,
+      canSell: true,
+      canManageStock: true,
+      canViewDebts: planType === 'medium' || planType === 'premium',
+      canManageEmployees: planType === 'medium' || planType === 'premium',
+      canViewReports: planType === 'medium' || planType === 'premium',
+      canViewFinancials: planType === 'medium' || planType === 'premium',
+      canExportReports: planType === 'medium' || planType === 'premium',
+      canCreateStores: planType === 'premium',
+      canViewGlobalDashboard: planType === 'premium',
+      canViewAnalytics: planType === 'premium',
+      canViewClients: planType === 'premium',
+    };
 
-    try {
-      // Check if daily_financials table exists and has data
-      const [tableCheck] = await sql`
-        SELECT EXISTS (
-          SELECT 1 FROM information_schema.tables 
-          WHERE table_name = 'daily_financials'
-        ) as exists
-      `;
-
-      if (tableCheck?.exists) {
-        const [todayFinancial] = await sql`
-          SELECT 
-            COALESCE(total_profit, 0) as gross_profit
-          FROM daily_financials
-          WHERE store_id = ${storeId} AND date = CURRENT_DATE
-        `;
-        
-        if (todayFinancial) {
-          todayGrossProfit = parseFloat(todayFinancial.gross_profit) || 0;
-          todayNetProfit = todayGrossProfit;
-        }
-      }
-    } catch (err) {
-      // Table doesn't exist or has different columns - ignore
-      console.log('Daily financials not available');
-    }
-
-    // Calculate net profit from sales data if financials not available
-    if (todayNetProfit === 0 && stats.today_profit) {
-      todayNetProfit = parseFloat(stats.today_profit) || 0;
-      todayGrossProfit = parseFloat(stats.today_profit) || 0;
-    }
-
+    // ✅ Return with fresh store data
     return NextResponse.json({
       success: true,
-      planType: 'premium',
-      permissions,
+      planType: store.plan_type,
+      expiresAt: store.expires_at,
+      storeName: store.name,
       stats: {
-        ...stats,
-        today_net_profit: todayNetProfit,
-        today_gross_profit: todayGrossProfit,
-      }
+        products_count: parseInt(stats?.products_count || 0),
+        employees_count: parseInt(stats?.employees_count || 0),
+        clients_count: parseInt(stats?.clients_count || 0),
+        today_revenue: parseFloat(stats?.today_revenue || 0),
+        today_profit: parseFloat(stats?.today_profit || 0),
+        today_sales: parseInt(stats?.today_sales || 0),
+        pending_orders: parseInt(stats?.pending_orders || 0),
+        total_debts: parseFloat(stats?.total_debts || 0),
+        total_salaries: parseFloat(stats?.total_salaries || 0),
+        today_losses: parseInt(stats?.today_losses || 0),
+        today_losses_cost: parseFloat(stats?.today_losses_cost || 0),
+        today_net_profit: parseFloat(stats?.today_profit || 0),
+        today_gross_profit: parseFloat(stats?.today_profit || 0),
+      },
+      permissions,
     });
 
   } catch (error: any) {
     console.error('Dashboard stats error:', error.message);
-    console.error('Stack:', error.stack);
-    
-    // ✅ Return a friendly error without crashing
     return NextResponse.json({
       success: false,
       error: error.message || 'حدث خطأ في تحميل الإحصائيات'

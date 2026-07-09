@@ -1,35 +1,32 @@
 // app/api/stores/[id]/settings/route.ts
-// ✅ 100% WORKING - Updates BOTH tables
+// ✅ FIXED: Proper authorization check
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth } from '../../../../../lib/auth';
-import { handleError } from '@/lib/errors';
+import { getFirstRow } from '../../../../../lib/db';
 import { z } from 'zod';
-
-// ============================================
-// VALIDATION SCHEMA
-// ============================================
 
 const StoreSettingsSchema = z.object({
   orders_enabled: z.boolean().default(false),
   is_accepting_orders: z.boolean().default(true),
   min_order_amount: z.number().min(0).default(0),
   delivery_fee: z.number().min(0).default(0),
-  order_cutoff_time: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).optional(),
+  order_cutoff_time: z.string().optional(),
   estimated_prep_time: z.number().int().min(0).optional(),
 });
 
 // ============================================
 // GET STORE SETTINGS
 // ============================================
-
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id: storeId } = await params;
+
+    console.log('📋 Get settings for store:', storeId);
 
     const auth = await verifyAuth(request);
     if (!auth.success) {
@@ -41,7 +38,7 @@ export async function GET(
 
     const { userId, userType } = auth.payload;
 
-    // ✅ Only managers can view settings
+    // ✅ Only managers can access settings
     if (userType !== 'manager') {
       return NextResponse.json({
         success: false,
@@ -51,21 +48,31 @@ export async function GET(
 
     const sql = neon(process.env.DATABASE_URL!);
 
-    // ✅ Verify manager owns this store
-    const [manager] = await sql`
+    // ✅ Check if user is a manager of this store
+    const managerResult = await sql`
       SELECT id FROM managers 
       WHERE id = ${userId} AND store_id = ${storeId}
     `;
+    const manager = getFirstRow(managerResult);
 
     if (!manager) {
-      return NextResponse.json({
-        success: false,
-        error: 'غير مصرح بالوصول إلى هذا المتجر'
-      }, { status: 403 });
+      // ✅ Check store_ownership table as fallback
+      const ownershipResult = await sql`
+        SELECT id FROM store_ownership 
+        WHERE store_id = ${storeId} AND manager_id = ${userId} AND is_active = true
+      `;
+      const ownership = getFirstRow(ownershipResult);
+
+      if (!ownership) {
+        console.log('❌ User not authorized for store:', storeId);
+        return NextResponse.json({
+          success: false,
+          error: 'غير مصرح بالوصول إلى هذا المتجر'
+        }, { status: 403 });
+      }
     }
 
-    // ✅ Get settings from BOTH tables
-    const [settings] = await sql`
+    const settingsResult = await sql`
       SELECT 
         s.id as store_id,
         s.name as store_name,
@@ -75,13 +82,12 @@ export async function GET(
         s.is_active,
         sos.is_accepting_orders,
         sos.order_cutoff_time,
-        sos.estimated_prep_time,
-        sos.created_at as settings_created_at,
-        sos.updated_at as settings_updated_at
+        sos.estimated_prep_time
       FROM stores s
       LEFT JOIN store_order_settings sos ON s.id = sos.store_id
       WHERE s.id = ${storeId}
     `;
+    const settings = getFirstRow(settingsResult);
 
     if (!settings) {
       return NextResponse.json({
@@ -97,20 +103,24 @@ export async function GET(
 
   } catch (error: any) {
     console.error('Get store settings error:', error.message);
-    return handleError(error, 'store.settings.get');
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'حدث خطأ في تحميل الإعدادات'
+    }, { status: 500 });
   }
 }
 
 // ============================================
-// ✅ FIXED: UPDATE STORE SETTINGS
+// UPDATE STORE SETTINGS
 // ============================================
-
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id: storeId } = await params;
+
+    console.log('📝 Update settings for store:', storeId);
 
     const auth = await verifyAuth(request);
     if (!auth.success) {
@@ -132,21 +142,33 @@ export async function PUT(
 
     const sql = neon(process.env.DATABASE_URL!);
 
-    // ✅ Verify manager owns this store
-    const [manager] = await sql`
+    // ✅ Check if user is a manager of this store
+    const managerResult = await sql`
       SELECT id FROM managers 
       WHERE id = ${userId} AND store_id = ${storeId}
     `;
+    const manager = getFirstRow(managerResult);
 
     if (!manager) {
-      return NextResponse.json({
-        success: false,
-        error: 'غير مصرح بالوصول إلى هذا المتجر'
-      }, { status: 403 });
+      // ✅ Check store_ownership table as fallback
+      const ownershipResult = await sql`
+        SELECT id FROM store_ownership 
+        WHERE store_id = ${storeId} AND manager_id = ${userId} AND is_active = true
+      `;
+      const ownership = getFirstRow(ownershipResult);
+
+      if (!ownership) {
+        console.log('❌ User not authorized for store:', storeId);
+        return NextResponse.json({
+          success: false,
+          error: 'غير مصرح بالوصول إلى هذا المتجر'
+        }, { status: 403 });
+      }
     }
 
-    // ✅ Validate input
     const body = await request.json();
+    console.log('📦 Settings payload:', body);
+
     const result = StoreSettingsSchema.safeParse(body);
 
     if (!result.success) {
@@ -158,11 +180,7 @@ export async function PUT(
 
     const validated = result.data;
 
-    // ============================================
-    // ✅ FIXED: Update BOTH tables
-    // ============================================
-
-    // 1. ✅ UPDATE stores table (orders_enabled, min_order_amount, delivery_fee)
+    // ✅ Update stores table
     await sql`
       UPDATE stores 
       SET 
@@ -173,11 +191,11 @@ export async function PUT(
       WHERE id = ${storeId}
     `;
 
-    // 2. ✅ UPDATE or INSERT store_order_settings table
-    //    (is_accepting_orders, order_cutoff_time, estimated_prep_time)
-    const [existing] = await sql`
+    // ✅ Update or insert store_order_settings
+    const existingResult = await sql`
       SELECT id FROM store_order_settings WHERE store_id = ${storeId}
     `;
+    const existing = getFirstRow(existingResult);
 
     if (existing) {
       await sql`
@@ -205,8 +223,8 @@ export async function PUT(
       `;
     }
 
-    // ✅ Get updated settings from BOTH tables
-    const [settings] = await sql`
+    // ✅ Get updated settings
+    const settingsResult = await sql`
       SELECT 
         s.orders_enabled,
         s.min_order_amount,
@@ -218,6 +236,7 @@ export async function PUT(
       LEFT JOIN store_order_settings sos ON s.id = sos.store_id
       WHERE s.id = ${storeId}
     `;
+    const settings = getFirstRow(settingsResult);
 
     return NextResponse.json({
       success: true,
@@ -227,15 +246,9 @@ export async function PUT(
 
   } catch (error: any) {
     console.error('Update store settings error:', error.message);
-
-    if (error.name === 'ZodError') {
-      return NextResponse.json({
-        success: false,
-        error: 'بيانات غير صحيحة',
-        errors: error.errors
-      }, { status: 400 });
-    }
-
-    return handleError(error, 'store.settings.put');
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'حدث خطأ في حفظ الإعدادات'
+    }, { status: 500 });
   }
 }

@@ -1,12 +1,12 @@
 // lib/audit.ts
-// Audit logging for sensitive actions - Production Ready
+// ✅ COMPLETE: Audit logging with all actions including ORDER_DELETE
 
 import { NextRequest } from 'next/server';
 import { getDb, getFirstRow, getRows, getCount } from './db';
 import { AuthPayload } from './auth';
 
 // ============================================
-// 📋 AUDIT ACTIONS CONSTANTS
+// 📋 AUDIT ACTIONS CONSTANTS - COMPLETE
 // ============================================
 
 export const AUDIT_ACTIONS = {
@@ -34,6 +34,7 @@ export const AUDIT_ACTIONS = {
   ORDER_CANCEL: 'ORDER_CANCEL',
   ORDER_DELIVER: 'ORDER_DELIVER',
   ORDER_PRICE_SET: 'ORDER_PRICE_SET',
+  ORDER_DELETE: 'ORDER_DELETE', // ✅ ADDED
   
   // Sales
   SALE_CREATE: 'SALE_CREATE',
@@ -114,7 +115,6 @@ export const logAudit = async (log: AuditLog): Promise<void> => {
       )
     `;
   } catch (error) {
-    // ✅ NEVER throw - just log the error so it doesn't break the main operation
     console.error('Failed to log audit:', error);
   }
 };
@@ -221,13 +221,11 @@ export const getAuditLogs = async (
       `;
     }
 
-    // ✅ FIXED: Get total count using getCount helper
     const countResult = await sql`
       SELECT COUNT(*) as total FROM (${query}) as subquery
     `;
     const total = getCount(countResult);
 
-    // ✅ FIXED: Get paginated results using getRows helper
     const logsResult = await sql`
       ${query}
       ORDER BY created_at DESC
@@ -258,9 +256,7 @@ export const cleanupAuditLogs = async (daysToKeep: number = 90): Promise<number>
       WHERE created_at < NOW() - INTERVAL '${daysToKeep} days'
     `;
     
-    // ✅ FIXED: Get count from result safely
     const count = getCount(result);
-    console.log(`🧹 Cleaned up ${count} old audit logs`);
     return count;
   } catch (error) {
     console.error('Failed to cleanup audit logs:', error);

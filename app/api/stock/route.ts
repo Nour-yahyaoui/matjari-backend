@@ -1,11 +1,10 @@
 // app/api/stock/route.ts
-// COMPLETE STOCK MANAGEMENT - GET, POST
-// With Audit Logging, Rate Limiting, and Error Handling
+// ✅ COMPLETE: Stock management with increased rate limits
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth, checkPlanExpiry } from '@/lib/auth';
-import { getRows, getCount } from '@/lib/db';
+import { getRows, getCount, getFirstRow } from '@/lib/db';
 import { handleError } from '@/lib/errors';
 import { rateLimit } from '@/lib/redis';
 import { audit, AUDIT_ACTIONS } from '@/lib/audit';
@@ -25,14 +24,18 @@ const AddStockSchema = z.object({
 });
 
 // ============================================
-// GET STOCK BATCHES
+// GET STOCK BATCHES - RATE LIMIT: 300/min
 // ============================================
 
 export async function GET(request: NextRequest) {
   try {
-    const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 100);
+    // ✅ Increased rate limit for stock - 300 requests per minute
+    const rateCheck = await rateLimit(`api:stock:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 300);
     if (!rateCheck.allowed) {
-      return NextResponse.json({ success: false, error: 'محاولات كثيرة' }, { status: 429 });
+      return NextResponse.json({ 
+        success: false, 
+        error: 'محاولات كثيرة. حاول بعد دقيقة' 
+      }, { status: 429 });
     }
 
     const auth = await verifyAuth(request);
@@ -54,13 +57,14 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get('product_id');
-    const limit = Math.min(parseInt(searchParams.get('limit') || '20'), 50);
+    const limit = Math.min(parseInt(searchParams.get('limit') || '100'), 200);
     const offset = parseInt(searchParams.get('offset') || '0');
 
     let query = sql`
       SELECT 
         sb.*, 
-        p.name as product_name 
+        p.name as product_name,
+        p.category as product_category
       FROM stock_batches sb 
       JOIN products p ON sb.product_id = p.id 
       WHERE sb.store_id = ${storeId} 
@@ -96,14 +100,18 @@ export async function GET(request: NextRequest) {
 }
 
 // ============================================
-// ADD STOCK (POST) - Audited
+// ADD STOCK (POST) - Audited - RATE LIMIT: 60/min
 // ============================================
 
 export async function POST(request: NextRequest) {
   try {
-    const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 30);
+    // ✅ Increased rate limit for stock add - 60 per minute
+    const rateCheck = await rateLimit(`api:stock:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 60);
     if (!rateCheck.allowed) {
-      return NextResponse.json({ success: false, error: 'محاولات كثيرة' }, { status: 429 });
+      return NextResponse.json({ 
+        success: false, 
+        error: 'محاولات كثيرة. حاول بعد دقيقة' 
+      }, { status: 429 });
     }
 
     const auth = await verifyAuth(request);
@@ -144,10 +152,11 @@ export async function POST(request: NextRequest) {
     const { product_id, cost_price, quantity, supplier, invoice_ref } = result.data;
 
     // Check product exists
-    const [product] = await sql`
+    const productResult = await sql`
       SELECT id, name FROM products 
       WHERE id = ${product_id} AND store_id = ${storeId} AND is_archived = false
     `;
+    const product = getFirstRow(productResult);
 
     if (!product) {
       return NextResponse.json({
@@ -157,7 +166,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Add stock batch
-    const [batch] = await sql`
+    const batchResult = await sql`
       INSERT INTO stock_batches (
         store_id,
         product_id,
@@ -181,6 +190,14 @@ export async function POST(request: NextRequest) {
       )
       RETURNING id, cost_price, initial_quantity, current_quantity
     `;
+    const batch = getFirstRow(batchResult);
+
+    if (!batch) {
+      return NextResponse.json({
+        success: false,
+        error: 'فشل في إضافة المخزون'
+      }, { status: 500 });
+    }
 
     // Log stock movement
     await sql`

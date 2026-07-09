@@ -1,7 +1,10 @@
 // app/api/debt-pay/route.ts
+// ✅ FIXED: Removed stock_movement for debt payment (not needed)
+
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth, checkPlanExpiry } from '../../../lib/auth';
+import { withTransaction, getFirstRow } from '../../../lib/db';
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,30 +13,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
 
-    const payload = auth.payload;
-    if (!payload) {
-      return NextResponse.json({ success: false, error: 'غير مصرح' }, { status: 401 });
-    }
-
-    const storeId = payload.storeId as string;
-    const userId = payload.userId as string;
-    const userType = payload.userType as string;
-    
-    if (!storeId) {
-      return NextResponse.json({ success: false, error: 'معرف المتجر مطلوب' }, { status: 400 });
-    }
-
+    const { userId, storeId, userType } = auth.payload;
     const { debt_id, amount_paid, payment_method } = await request.json();
 
-    if (!debt_id) {
-      return NextResponse.json({ success: false, error: 'معرف الدين مطلوب' }, { status: 400 });
-    }
-    if (!amount_paid || amount_paid <= 0) {
-      return NextResponse.json({ success: false, error: 'المبلغ المدفوع يجب أن يكون أكبر من صفر' }, { status: 400 });
+    if (!debt_id || !amount_paid || amount_paid <= 0) {
+      return NextResponse.json({
+        success: false,
+        error: 'المبلغ المدفوع مطلوب'
+      }, { status: 400 });
     }
 
     const sql = neon(process.env.DATABASE_URL!);
-    
+
     const planCheck = await checkPlanExpiry(sql, storeId);
     if (!planCheck.valid) {
       return NextResponse.json({
@@ -43,73 +34,125 @@ export async function POST(request: NextRequest) {
       }, { status: 403 });
     }
 
-    const [debt] = await sql`
-      SELECT * FROM debts WHERE id = ${debt_id} AND store_id = ${storeId}
-    `;
-    
-    if (!debt) {
-      return NextResponse.json({ success: false, error: 'الدين غير موجود' }, { status: 404 });
-    }
-    if (debt.status === 'paid') {
-      return NextResponse.json({ success: false, error: 'تم دفع هذا الدين بالكامل' }, { status: 400 });
-    }
+    const result = await withTransaction(async (tx) => {
+      // ✅ Get debt
+      const debtResult = await tx`
+        SELECT * FROM debts WHERE id = ${debt_id} AND store_id = ${storeId}
+      `;
+      const debt = getFirstRow(debtResult);
 
-    const totalAmount = parseFloat(debt.total_amount) || 0;
-    const amountPaidSoFar = parseFloat(debt.amount_paid) || 0;
-    const remaining = totalAmount - amountPaidSoFar;
-    const amountToPay = parseFloat(amount_paid) || 0;
-    
-    if (amountToPay > remaining) {
-      return NextResponse.json({ 
-        success: false, 
-        error: `المبلغ لا يمكن أن يتجاوز ${remaining.toFixed(3)} د.ت` 
-      }, { status: 400 });
-    }
+      if (!debt) {
+        throw new Error('الدين غير موجود');
+      }
 
-    // ✅ FIX: received_by references employees(id), so only set for employees
-    const receivedBy = userType === 'employee' ? userId : null;
+      if (debt.status === 'paid') {
+        throw new Error('تم دفع هذا الدين بالكامل');
+      }
 
-    await sql`
-      INSERT INTO debt_payments (
-        debt_id, 
-        amount_paid, 
-        payment_method, 
-        received_by
-      ) VALUES (
-        ${debt_id}, 
-        ${amountToPay}, 
-        ${payment_method || 'cash'}, 
-        ${receivedBy}    -- ✅ NULL for managers
-      )
-    `;
-    
-    const newAmountPaid = amountPaidSoFar + amountToPay;
-    const newRemaining = totalAmount - newAmountPaid;
-    const newStatus = newRemaining <= 0 ? 'paid' : 'active';
-    
-    await sql`
-      UPDATE debts 
-      SET 
-        amount_paid = ${newAmountPaid},
-        status = ${newStatus}
-      WHERE id = ${debt_id}
-    `;
+      const totalAmount = parseFloat(debt.total_amount) || 0;
+      const amountPaidSoFar = parseFloat(debt.amount_paid) || 0;
+      const remaining = totalAmount - amountPaidSoFar;
+      const amountToPay = parseFloat(amount_paid) || 0;
 
-    const [updated] = await sql`
-      SELECT * FROM debts WHERE id = ${debt_id}
-    `;
-    
-    return NextResponse.json({ 
-      success: true, 
-      message: 'تم تسجيل الدفعة بنجاح',
-      debt: updated 
+      if (amountToPay > remaining) {
+        throw new Error(`المبلغ لا يمكن أن يتجاوز ${remaining.toFixed(3)} د.ت`);
+      }
+
+      // ✅ Insert debt payment
+      const receivedBy = userType === 'employee' ? userId : null;
+
+      await tx`
+        INSERT INTO debt_payments (
+          debt_id,
+          amount_paid,
+          payment_method,
+          received_by
+        ) VALUES (
+          ${debt_id},
+          ${amountToPay},
+          ${payment_method || 'cash'},
+          ${receivedBy}
+        )
+      `;
+
+      const newAmountPaid = amountPaidSoFar + amountToPay;
+      const newRemaining = totalAmount - newAmountPaid;
+      const newStatus = newRemaining <= 0 ? 'paid' : 'active';
+
+      await tx`
+        UPDATE debts
+        SET
+          amount_paid = ${newAmountPaid},
+          status = ${newStatus},
+          updated_at = NOW()
+        WHERE id = ${debt_id}
+      `;
+
+      // ✅ Update daily financials
+      const today = new Date().toISOString().split('T')[0];
+
+      const existingFinancialResult = await tx`
+        SELECT id FROM daily_financials
+        WHERE store_id = ${storeId} AND date = ${today}::DATE
+      `;
+      const existingFinancial = getFirstRow(existingFinancialResult);
+
+      if (existingFinancial) {
+        await tx`
+          UPDATE daily_financials
+          SET
+            total_revenue = total_revenue + ${amountToPay},
+            total_profit = total_profit + ${amountToPay},
+            debts_collected = COALESCE(debts_collected, 0) + ${amountToPay},
+            updated_at = NOW()
+          WHERE store_id = ${storeId} AND date = ${today}::DATE
+        `;
+      } else {
+        await tx`
+          INSERT INTO daily_financials (
+            store_id,
+            date,
+            total_revenue,
+            total_profit,
+            debts_collected,
+            created_at,
+            updated_at
+          ) VALUES (
+            ${storeId},
+            ${today}::DATE,
+            ${amountToPay},
+            ${amountToPay},
+            ${amountToPay},
+            NOW(),
+            NOW()
+          )
+        `;
+      }
+
+      // ✅ ✅ ✅ REMOVED: stock_movements insert (causes product_id null error)
+      // Debt payments are not stock movements, they are financial transactions
+      // The daily_financials update is enough
+
+      const updatedDebtResult = await tx`
+        SELECT * FROM debts WHERE id = ${debt_id}
+      `;
+      const updatedDebt = getFirstRow(updatedDebtResult);
+
+      return { debt: updatedDebt, amountPaid: amountToPay };
     });
-    
+
+    return NextResponse.json({
+      success: true,
+      message: 'تم تسجيل الدفعة بنجاح',
+      debt: result.debt,
+      amount_paid: result.amountPaid
+    });
+
   } catch (error: any) {
     console.error('Debt pay error:', error.message);
-    return NextResponse.json({ 
-      success: false, 
-      error: error.message || 'حدث خطأ في الخادم' 
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'حدث خطأ في تسجيل الدفعة'
     }, { status: 500 });
   }
 }

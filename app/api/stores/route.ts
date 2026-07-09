@@ -1,6 +1,4 @@
-// app/api/stores/route.ts
-// ✅ COMPLETE FIXED - All stores under same manager share the SAME expiry date
-// If main store expires in 4 days, ALL stores expire in 4 days
+// app/api/stores/route.ts - COMPLETE FIXED VERSION
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
@@ -16,7 +14,7 @@ import { z } from 'zod';
 const CreateStoreSchema = z.object({
   name: z.string().min(2, 'اسم المتجر مطلوب'),
   address: z.string().optional(),
-  email: z.string().email('بريد إلكتروني غير صحيح').optional(),
+  phone: z.string().optional(),
   plan_type: z.enum(['trial', 'basic', 'premium', 'enterprise']).default('premium'),
 });
 
@@ -37,46 +35,70 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const limit = Math.min(parseInt(searchParams.get('limit') || '20'), 50);
     const offset = parseInt(searchParams.get('offset') || '0');
+    const search = searchParams.get('search') || '';
 
     let stores = [];
     let total = 0;
 
     // ============================================
-    // CLIENT: Only stores that accept orders
+    // ✅ CLIENT: Only stores that accept orders
     // ============================================
     if (userType === 'client') {
-      const storesResult = await sql`
+      // ✅ FIXED: Use LEFT JOIN with COALESCE for default values
+      let query = sql`
         SELECT 
           s.id, 
           s.name, 
           s.address, 
           s.phone,
-          sos.min_order_amount,
-          sos.delivery_fee,
-          sos.estimated_prep_time,
+          s.is_active,
+          s.orders_enabled,
+          COALESCE(sos.min_order_amount, 0) as min_order_amount,
+          COALESCE(sos.delivery_fee, 0) as delivery_fee,
+          COALESCE(sos.estimated_prep_time, 0) as estimated_prep_time,
+          COALESCE(sos.is_accepting_orders, true) as is_accepting_orders,
           (SELECT COUNT(*) FROM products p WHERE p.store_id = s.id AND p.is_archived = false) as product_count
         FROM stores s
-        INNER JOIN store_order_settings sos ON s.id = sos.store_id
+        LEFT JOIN store_order_settings sos ON s.id = sos.store_id
         WHERE s.is_deleted = false 
           AND s.is_active = true
           AND s.orders_enabled = true
-          AND sos.is_accepting_orders = true
+          AND COALESCE(sos.is_accepting_orders, true) = true
+      `;
+
+      if (search) {
+        query = sql`
+          ${query} AND s.name ILIKE ${'%' + search + '%'}
+        `;
+      }
+
+      query = sql`
+        ${query}
         ORDER BY s.name ASC
         LIMIT ${limit} OFFSET ${offset}
       `;
 
+      const storesResult = await query;
       stores = getRows(storesResult);
 
-      const countResult = await sql`
+      // ✅ Count query
+      let countQuery = sql`
         SELECT COUNT(*) as total
         FROM stores s
-        INNER JOIN store_order_settings sos ON s.id = sos.store_id
+        LEFT JOIN store_order_settings sos ON s.id = sos.store_id
         WHERE s.is_deleted = false 
           AND s.is_active = true
           AND s.orders_enabled = true
-          AND sos.is_accepting_orders = true
+          AND COALESCE(sos.is_accepting_orders, true) = true
       `;
 
+      if (search) {
+        countQuery = sql`
+          ${countQuery} AND s.name ILIKE ${'%' + search + '%'}
+        `;
+      }
+
+      const countResult = await countQuery;
       total = getCount(countResult);
 
       return NextResponse.json({
@@ -91,7 +113,7 @@ export async function GET(request: NextRequest) {
     // MANAGER: All stores they own
     // ============================================
     if (userType === 'manager') {
-      const storesResult = await sql`
+      let query = sql`
         SELECT 
           s.id, 
           s.name, 
@@ -106,11 +128,11 @@ export async function GET(request: NextRequest) {
           s.orders_enabled,
           so.is_primary,
           CASE WHEN s.id = ${storeId} THEN true ELSE false END as is_current,
-          sos.min_order_amount,
-          sos.delivery_fee,
-          sos.is_accepting_orders,
+          COALESCE(sos.min_order_amount, 0) as min_order_amount,
+          COALESCE(sos.delivery_fee, 0) as delivery_fee,
+          COALESCE(sos.is_accepting_orders, true) as is_accepting_orders,
           sos.order_cutoff_time,
-          sos.estimated_prep_time,
+          COALESCE(sos.estimated_prep_time, 0) as estimated_prep_time,
           (SELECT COUNT(*) FROM products p WHERE p.store_id = s.id AND p.is_archived = false) as product_count,
           (SELECT COUNT(*) FROM employees e WHERE e.store_id = s.id AND e.is_active = true) as employee_count
         FROM stores s
@@ -119,18 +141,38 @@ export async function GET(request: NextRequest) {
         WHERE so.manager_id = ${userId}
           AND s.is_deleted = false
           AND so.is_active = true
+      `;
+
+      if (search) {
+        query = sql`
+          ${query} AND s.name ILIKE ${'%' + search + '%'}
+        `;
+      }
+
+      query = sql`
+        ${query}
         ORDER BY so.is_primary DESC, s.created_at ASC
         LIMIT ${limit} OFFSET ${offset}
       `;
 
+      const storesResult = await query;
       stores = getRows(storesResult);
 
-      const countResult = await sql`
+      let countQuery = sql`
         SELECT COUNT(*) as total
         FROM store_ownership
         WHERE manager_id = ${userId} AND is_active = true
       `;
 
+      if (search) {
+        countQuery = sql`
+          ${countQuery} AND store_id IN (
+            SELECT id FROM stores WHERE name ILIKE ${'%' + search + '%'}
+          )
+        `;
+      }
+
+      const countResult = await countQuery;
       total = getCount(countResult);
 
       return NextResponse.json({
@@ -153,9 +195,9 @@ export async function GET(request: NextRequest) {
           s.phone,
           s.plan_type,
           s.orders_enabled,
-          sos.min_order_amount,
-          sos.delivery_fee,
-          sos.is_accepting_orders,
+          COALESCE(sos.min_order_amount, 0) as min_order_amount,
+          COALESCE(sos.delivery_fee, 0) as delivery_fee,
+          COALESCE(sos.is_accepting_orders, true) as is_accepting_orders,
           (SELECT COUNT(*) FROM products p WHERE p.store_id = s.id AND p.is_archived = false) as product_count
         FROM stores s
         LEFT JOIN store_order_settings sos ON s.id = sos.store_id
@@ -189,7 +231,7 @@ export async function GET(request: NextRequest) {
 }
 
 // ============================================
-// ✅ FIXED: CREATE STORE - Shares SAME expiry as main store
+// ✅ FIXED: CREATE STORE - No SAME keyword
 // ============================================
 
 export async function POST(request: NextRequest) {
@@ -219,11 +261,9 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    const { name, address, email, plan_type } = result.data;
+    const { name, address, phone, plan_type } = result.data;
 
-    // ============================================
-    // 1. GET MANAGER INFO
-    // ============================================
+    // Get manager info
     const managerResult = await sql`
       SELECT id, full_name, phone, current_store_id FROM managers WHERE id = ${userId}
     `;
@@ -236,35 +276,24 @@ export async function POST(request: NextRequest) {
       }, { status: 404 });
     }
 
-    // ============================================
-    // 2. ✅ GET MAIN STORE EXPIRY (The key fix!)
-    // ============================================
+    // Get main store expiry
     const mainStoreResult = await sql`
       SELECT id, expires_at, plan_type FROM stores WHERE id = ${manager.current_store_id}
     `;
     const mainStore = getFirstRow(mainStoreResult);
 
-    // If manager has a main store, use its expiry
-    // Otherwise, give 14 days trial
     let expiryDate;
     let planTypeToUse = plan_type;
 
     if (mainStore) {
-      // ✅ ALL stores use the SAME expiry as the main store
       expiryDate = mainStore.expires_at;
-      // ✅ ALL stores use the SAME plan type as the main store
       planTypeToUse = mainStore.plan_type;
     } else {
-      // Fallback: 14 days trial if no main store exists
       expiryDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+      planTypeToUse = 'premium';
     }
 
-    console.log('📅 New store expiry:', expiryDate);
-    console.log('📅 Main store expiry:', mainStore?.expires_at);
-
-    // ============================================
-    // 3. CHECK PLAN LIMITS
-    // ============================================
+    // Check plan limits
     const storeCountResult = await sql`
       SELECT COUNT(*) as count FROM store_ownership
       WHERE manager_id = ${userId} AND is_active = true
@@ -288,14 +317,9 @@ export async function POST(request: NextRequest) {
       }, { status: 403 });
     }
 
-    // ============================================
-    // 4. GENERATE STORE CODE
-    // ============================================
+    // Generate store code
     const storeCode = 'ST' + Date.now().toString(36).toUpperCase().slice(-6);
 
-    // ============================================
-    // 5. ✅ CREATE STORE WITH MAIN STORE EXPIRY
-    // ============================================
     let store;
     try {
       await sql`BEGIN`;
@@ -305,7 +329,6 @@ export async function POST(request: NextRequest) {
           name,
           address,
           phone,
-          email,
           store_code,
           plan_type,
           expires_at,
@@ -314,11 +337,10 @@ export async function POST(request: NextRequest) {
         ) VALUES (
           ${name},
           ${address || null},
-          ${manager.phone},
-          ${email || null},
+          ${phone || manager.phone},
           ${storeCode},
-          ${planTypeToUse},           // ✅ SAME plan as main store
-          ${expiryDate},              // ✅ SAME expiry as main store
+          ${planTypeToUse},
+          ${expiryDate},
           ${manager.full_name},
           false
         )
@@ -331,9 +353,7 @@ export async function POST(request: NextRequest) {
         throw new Error('Failed to create store');
       }
 
-      // ============================================
-      // 6. LINK MANAGER TO STORE
-      // ============================================
+      // Link manager to store
       await sql`
         INSERT INTO store_ownership (
           store_id,
@@ -348,19 +368,7 @@ export async function POST(request: NextRequest) {
         )
       `;
 
-      // ============================================
-      // 7. UPDATE MANAGER'S CURRENT STORE
-      // ============================================
-      await sql`
-        UPDATE managers 
-        SET store_id = ${store.id},
-            current_store_id = ${store.id}
-        WHERE id = ${userId}
-      `;
-
-      // ============================================
-      // 8. CREATE DEFAULT ORDER SETTINGS
-      // ============================================
+      // Create default order settings
       await sql`
         INSERT INTO store_order_settings (
           store_id,
@@ -384,16 +392,12 @@ export async function POST(request: NextRequest) {
       throw error;
     }
 
-    // ============================================
-    // 9. RESPONSE
-    // ============================================
     return NextResponse.json({
       success: true,
       message: 'تم إنشاء المتجر بنجاح',
       store: {
         ...store,
         is_primary: currentStores === 0,
-        // ✅ Include expiry info in response
         shared_expiry: expiryDate,
         shared_plan: planTypeToUse
       }

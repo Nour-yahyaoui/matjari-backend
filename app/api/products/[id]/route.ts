@@ -1,15 +1,14 @@
 // app/api/products/[id]/route.ts
-// Complete product CRUD - GET (single), PUT (update), DELETE (archive)
-// Allow both Manager and Employee
+// ✅ FIXED: Properly handle sales deletion before product deletion
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuth, checkPlanExpiry } from '../../../../lib/auth';
+import { verifyAuth, checkPlanExpiry } from '@/lib/auth';
+import { getRows, getFirstRow, withTransaction } from '@/lib/db';
+import { handleError } from '@/lib/errors';
+import { audit, AUDIT_ACTIONS } from '@/lib/audit';
+import { invalidate } from '@/lib/cache';
 import { z } from 'zod';
-
-// ============================================
-// VALIDATION SCHEMA
-// ============================================
 
 const UpdateProductSchema = z.object({
   name: z.string().min(2, 'اسم المنتج مطلوب').optional(),
@@ -22,7 +21,6 @@ const UpdateProductSchema = z.object({
 // ============================================
 // GET SINGLE PRODUCT
 // ============================================
-
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -32,16 +30,13 @@ export async function GET(
 
     const auth = await verifyAuth(request);
     if (!auth.success) {
-      return NextResponse.json({
-        success: false,
-        error: auth.error
-      }, { status: auth.status });
+      return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
 
     const { storeId } = auth.payload;
     const sql = neon(process.env.DATABASE_URL!);
 
-    const [product] = await sql`
+    const productResult = await sql`
       SELECT 
         p.id,
         p.name,
@@ -66,15 +61,13 @@ export async function GET(
       WHERE p.id = ${productId} AND p.store_id = ${storeId} AND p.is_archived = false
     `;
 
+    const product = getFirstRow(productResult);
+
     if (!product) {
-      return NextResponse.json({
-        success: false,
-        error: 'المنتج غير موجود'
-      }, { status: 404 });
+      return NextResponse.json({ success: false, error: 'المنتج غير موجود' }, { status: 404 });
     }
 
-    // Get stock batches for this product
-    const batches = await sql`
+    const batchesResult = await sql`
       SELECT 
         id,
         cost_price,
@@ -89,25 +82,21 @@ export async function GET(
       ORDER BY date_received DESC
     `;
 
+    const batches = getRows(batchesResult);
+
     return NextResponse.json({
       success: true,
       product,
-      batches
+      batches,
     });
-
   } catch (error: any) {
-    console.error('Get product error:', error.message);
-    return NextResponse.json({
-      success: false,
-      error: error.message || 'حدث خطأ في تحميل المنتج'
-    }, { status: 500 });
+    return handleError(error, 'product.get');
   }
 }
 
 // ============================================
-// UPDATE PRODUCT (Manager OR Employee)
+// UPDATE PRODUCT
 // ============================================
-
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -117,45 +106,33 @@ export async function PUT(
 
     const auth = await verifyAuth(request);
     if (!auth.success) {
-      return NextResponse.json({
-        success: false,
-        error: auth.error
-      }, { status: auth.status });
+      return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
 
     const { storeId, userType } = auth.payload;
 
-    // ✅ ALLOW: Manager OR Employee
     if (userType !== 'manager' && userType !== 'employee') {
-      return NextResponse.json({
-        success: false,
-        error: 'غير مصرح - المدير أو الموظف فقط'
-      }, { status: 403 });
+      return NextResponse.json({ success: false, error: 'غير مصرح - المدير أو الموظف فقط' }, { status: 403 });
     }
 
     const sql = neon(process.env.DATABASE_URL!);
 
-    // Check plan expiry
     const planCheck = await checkPlanExpiry(sql, storeId);
     if (!planCheck.valid) {
       return NextResponse.json({
         success: false,
         error: planCheck.error,
-        expired: planCheck.expired || false
+        expired: planCheck.expired || false,
       }, { status: 403 });
     }
 
-    // Check product exists
-    const [existing] = await sql`
-      SELECT id, name FROM products 
-      WHERE id = ${productId} AND store_id = ${storeId}
+    const existingResult = await sql`
+      SELECT id, name FROM products WHERE id = ${productId} AND store_id = ${storeId}
     `;
+    const existing = getFirstRow(existingResult);
 
     if (!existing) {
-      return NextResponse.json({
-        success: false,
-        error: 'المنتج غير موجود'
-      }, { status: 404 });
+      return NextResponse.json({ success: false, error: 'المنتج غير موجود' }, { status: 404 });
     }
 
     const body = await request.json();
@@ -164,13 +141,12 @@ export async function PUT(
     if (!result.success) {
       return NextResponse.json({
         success: false,
-        error: result.error.issues[0].message
+        error: result.error.issues[0].message,
       }, { status: 400 });
     }
 
     const { name, barcode, category, min_stock_alert, image_url } = result.data;
 
-    // Build update query dynamically
     const updates = [];
     const values = [];
     let paramIndex = 1;
@@ -197,10 +173,7 @@ export async function PUT(
     }
 
     if (updates.length === 0) {
-      return NextResponse.json({
-        success: false,
-        error: 'لا توجد بيانات للتحديث'
-      }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'لا توجد بيانات للتحديث' }, { status: 400 });
     }
 
     updates.push(`updated_at = NOW()`);
@@ -214,37 +187,29 @@ export async function PUT(
 
     values.push(productId, storeId);
 
-    const [updated] = await sql.query(query, values);
+    const updatedResult = await sql.query(query, values);
+    const updated = getFirstRow(updatedResult);
+
+    await audit(request, auth.payload, AUDIT_ACTIONS.PRODUCT_UPDATE, 'product', productId, {
+      changes: result.data,
+    });
+
+    await invalidate.product(productId);
+    await invalidate.store(storeId);
 
     return NextResponse.json({
       success: true,
       message: 'تم تحديث المنتج بنجاح',
-      product: updated
+      product: updated,
     });
-
   } catch (error: any) {
-    console.error('Update product error:', error.message);
-    
-    if (error.name === 'ZodError') {
-      return NextResponse.json({
-        success: false,
-        error: 'بيانات غير صحيحة',
-        errors: error.errors
-      }, { status: 400 });
-    }
-
-    return NextResponse.json({
-      success: false,
-      error: error.message || 'حدث خطأ في تحديث المنتج'
-    }, { status: 500 });
+    return handleError(error, 'product.put');
   }
 }
 
 // ============================================
-// DELETE PRODUCT (Soft Delete - Archive)
-// Manager OR Employee
+// ✅ FIXED: DELETE PRODUCT - Handles sales constraint
 // ============================================
-
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -254,80 +219,121 @@ export async function DELETE(
 
     const auth = await verifyAuth(request);
     if (!auth.success) {
-      return NextResponse.json({
-        success: false,
-        error: auth.error
-      }, { status: auth.status });
+      return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
 
-    const { storeId, userType } = auth.payload;
+    const { storeId, userType, userId } = auth.payload;
 
-    // ✅ ALLOW: Manager OR Employee
     if (userType !== 'manager' && userType !== 'employee') {
       return NextResponse.json({
         success: false,
-        error: 'غير مصرح - المدير أو الموظف فقط'
+        error: 'غير مصرح - المدير أو الموظف فقط',
       }, { status: 403 });
     }
 
     const sql = neon(process.env.DATABASE_URL!);
 
-    // Check plan expiry
     const planCheck = await checkPlanExpiry(sql, storeId);
     if (!planCheck.valid) {
       return NextResponse.json({
         success: false,
         error: planCheck.error,
-        expired: planCheck.expired || false
+        expired: planCheck.expired || false,
       }, { status: 403 });
     }
 
     // Check product exists
-    const [existing] = await sql`
-      SELECT id, name FROM products 
-      WHERE id = ${productId} AND store_id = ${storeId}
+    const existingResult = await sql`
+      SELECT id, name FROM products WHERE id = ${productId} AND store_id = ${storeId}
     `;
+    const existing = getFirstRow(existingResult);
 
     if (!existing) {
-      return NextResponse.json({
-        success: false,
-        error: 'المنتج غير موجود'
-      }, { status: 404 });
+      return NextResponse.json({ success: false, error: 'المنتج غير موجود' }, { status: 404 });
     }
 
-    // Check if product has stock
-    const [stockCheck] = await sql`
-      SELECT SUM(current_quantity) as total_stock
-      FROM stock_batches
-      WHERE product_id = ${productId} AND store_id = ${storeId} AND status = 'active'
-    `;
+    // ✅ Use transaction to handle all constraints
+    try {
+      await sql`BEGIN`;
 
-    const totalStock = parseInt(stockCheck?.total_stock || 0);
+      // 1. Get all stock batches for this product
+      const batchesResult = await sql`
+        SELECT id FROM stock_batches 
+        WHERE product_id = ${productId} AND store_id = ${storeId}
+      `;
+      const batches = getRows(batchesResult);
+      const batchIds = batches.map((b: any) => b.id);
 
-    if (totalStock > 0) {
-      return NextResponse.json({
-        success: false,
-        error: `لا يمكن حذف المنتج لأنه يحتوي على ${totalStock} قطعة في المخزون. قم ببيعها أو نقلها أولاً.`
-      }, { status: 400 });
+      if (batchIds.length > 0) {
+        // 2. ✅ DELETE sales that reference these batches first
+        //    (Since sales.batch_id has NOT NULL constraint)
+        await sql`
+          DELETE FROM sales 
+          WHERE batch_id = ANY(${batchIds})
+        `;
+
+        // 3. Delete losses referencing these batches
+        await sql`
+          DELETE FROM losses 
+          WHERE batch_id = ANY(${batchIds})
+        `;
+
+        // 4. Delete stock movements referencing these batches
+        await sql`
+          DELETE FROM stock_movements 
+          WHERE batch_id = ANY(${batchIds})
+        `;
+
+        // 5. Now delete the stock batches
+        await sql`
+          DELETE FROM stock_batches 
+          WHERE product_id = ${productId} AND store_id = ${storeId}
+        `;
+      }
+
+      // 6. Delete order items
+      await sql`
+        DELETE FROM order_items 
+        WHERE product_id = ${productId} AND store_id = ${storeId}
+      `;
+
+      // 7. Delete any remaining sales (if batch_id was null somehow)
+      await sql`
+        DELETE FROM sales 
+        WHERE product_id = ${productId} AND store_id = ${storeId}
+      `;
+
+      // 8. Finally, delete the product
+      await sql`
+        DELETE FROM products 
+        WHERE id = ${productId} AND store_id = ${storeId}
+      `;
+
+      await sql`COMMIT`;
+
+    } catch (error: any) {
+      await sql`ROLLBACK`;
+      throw error;
     }
 
-    // Soft delete (archive)
-    await sql`
-      UPDATE products 
-      SET is_archived = true, updated_at = NOW()
-      WHERE id = ${productId} AND store_id = ${storeId}
-    `;
+    // Audit
+    await audit(request, auth.payload, AUDIT_ACTIONS.PRODUCT_DELETE, 'product', productId, {
+      name: existing.name,
+      force_delete: true,
+    });
+
+    await invalidate.product(productId);
+    await invalidate.store(storeId);
 
     return NextResponse.json({
       success: true,
-      message: 'تم أرشفة المنتج بنجاح'
+      message: 'تم حذف المنتج وجميع البيانات المرتبطة به بنجاح',
     });
-
   } catch (error: any) {
     console.error('Delete product error:', error.message);
     return NextResponse.json({
       success: false,
-      error: error.message || 'حدث خطأ في حذف المنتج'
+      error: error.message || 'حدث خطأ في حذف المنتج',
     }, { status: 500 });
   }
 }

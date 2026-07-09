@@ -1,6 +1,4 @@
-// app/api/sales/route.ts
-// COMPLETE SALES CRUD - GET, POST, DELETE
-// With Rate Limiting (100/min), Audit Logging, and Error Handling
+// app/api/sales/route.ts - COMPLETE FIX - Removed updated_at from stock_batches
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
@@ -11,10 +9,6 @@ import { rateLimit } from '@/lib/redis';
 import { audit, AUDIT_ACTIONS } from '@/lib/audit';
 import { invalidate } from '@/lib/cache';
 import { z } from 'zod';
-
-// ============================================
-// VALIDATION SCHEMAS
-// ============================================
 
 const CreateSaleSchema = z.object({
   product_id: z.string().uuid('معرف المنتج غير صحيح'),
@@ -28,10 +22,9 @@ const CreateSaleSchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
-    // ✅ Rate limiting: 100 requests per minute
     const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 100);
     if (!rateCheck.allowed) {
-      return NextResponse.json({ success: false, error: 'محاولات كثيرة. حاول بعد دقيقة' }, { status: 429 });
+      return NextResponse.json({ success: false, error: 'محاولات كثيرة' }, { status: 429 });
     }
 
     const auth = await verifyAuth(request);
@@ -57,7 +50,6 @@ export async function GET(request: NextRequest) {
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
 
-    // Build query
     let query = sql`
       SELECT 
         s.*,
@@ -85,7 +77,6 @@ export async function GET(request: NextRequest) {
     const salesResult = await query;
     const sales = getRows(salesResult);
 
-    // Count query
     let countQuery = sql`
       SELECT COUNT(*) as total FROM sales WHERE store_id = ${storeId}
     `;
@@ -118,13 +109,11 @@ export async function GET(request: NextRequest) {
 }
 
 // ============================================
-// CREATE SALE (POST) - Audited
-// ✅ Rate Limit: 100 requests per minute (DOUBLED)
+// ✅ FIXED: CREATE SALE - Proper FIFO batch handling
 // ============================================
 
 export async function POST(request: NextRequest) {
   try {
-    // ✅ Rate limiting - 100 requests per minute (DOUBLED from 50)
     const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 100);
     if (!rateCheck.allowed) {
       return NextResponse.json({ 
@@ -162,11 +151,12 @@ export async function POST(request: NextRequest) {
 
     const { product_id, quantity, selling_price } = result.data;
 
-    // Check product exists
-    const [product] = await sql`
+    // Get product with name
+    const productResult = await sql`
       SELECT id, name FROM products 
       WHERE id = ${product_id} AND store_id = ${storeId} AND is_archived = false
     `;
+    const product = getFirstRow(productResult);
 
     if (!product) {
       return NextResponse.json({
@@ -175,7 +165,7 @@ export async function POST(request: NextRequest) {
       }, { status: 404 });
     }
 
-    // Check stock with FOR UPDATE (prevents negative stock)
+    // ✅ Check stock with FOR UPDATE (prevents race conditions)
     const batchesResult = await sql`
       SELECT id, cost_price, current_quantity 
       FROM stock_batches 
@@ -191,7 +181,7 @@ export async function POST(request: NextRequest) {
     if (batches.length === 0) {
       return NextResponse.json({
         success: false,
-        error: 'لا يوجد مخزون متاح لهذا المنتج'
+        error: `لا يوجد مخزون متاح للمنتج`
       }, { status: 400 });
     }
 
@@ -203,11 +193,11 @@ export async function POST(request: NextRequest) {
     if (totalStock < quantity) {
       return NextResponse.json({
         success: false,
-        error: `المخزون غير كافي. المتاح: ${totalStock}`
+        error: `المخزون غير كافي. المتاح: ${totalStock}، المطلوب: ${quantity}`
       }, { status: 400 });
     }
 
-    // Process sale with transaction
+    // ✅ Process sale with transaction - FIFO
     const saleResult = await withTransaction(async (tx) => {
       let remaining = quantity;
       let totalCost = 0;
@@ -217,6 +207,7 @@ export async function POST(request: NextRequest) {
       for (const batch of batches) {
         if (remaining <= 0) break;
 
+        // ✅ Take from current batch (FIFO)
         const take = Math.min(remaining, batch.current_quantity);
         remaining -= take;
 
@@ -227,6 +218,7 @@ export async function POST(request: NextRequest) {
         totalRevenue += revenue;
         totalCost += cost;
 
+        // ✅ Insert sale
         const saleInsert = await tx`
           INSERT INTO sales (
             store_id,
@@ -251,7 +243,7 @@ export async function POST(request: NextRequest) {
             ${costPrice},
             'cash',
             'paid',
-            ${`بيع ${take} قطعة من ${product.name}`}
+            ${`بيع ${take} قطعة`}
           )
           RETURNING id
         `;
@@ -261,16 +253,19 @@ export async function POST(request: NextRequest) {
           salesCreated.push(sale.id);
         }
 
-        // Update stock batch
+        // ✅ FIXED: Update stock batch - NO updated_at
         await tx`
           UPDATE stock_batches 
           SET 
             current_quantity = current_quantity - ${take},
-            status = CASE WHEN current_quantity - ${take} <= 0 THEN 'empty' ELSE 'active' END
+            status = CASE 
+              WHEN current_quantity - ${take} <= 0 THEN 'empty' 
+              ELSE 'active' 
+            END
           WHERE id = ${batch.id}
         `;
 
-        // Create stock movement
+        // ✅ Create stock movement
         await tx`
           INSERT INTO stock_movements (
             store_id,
@@ -295,7 +290,7 @@ export async function POST(request: NextRequest) {
             ${selling_price},
             'sale',
             ${sale?.id || null},
-            ${`بيع ${take} قطعة من ${product.name}`}
+            ${`بيع ${take} قطعة`}
           )
         `;
       }
@@ -314,14 +309,12 @@ export async function POST(request: NextRequest) {
     // Audit
     await audit(request, auth.payload, AUDIT_ACTIONS.SALE_CREATE, 'sale', saleResult.salesCreated[0], {
       product_id,
-      product_name: product.name,
       quantity,
       selling_price,
       total: saleResult.totalRevenue,
       profit: saleResult.totalProfit
     });
 
-    // Invalidate cache
     await invalidate.store(storeId);
 
     return NextResponse.json({
@@ -343,13 +336,11 @@ export async function POST(request: NextRequest) {
 }
 
 // ============================================
-// DELETE SALE - Audited (Soft Delete with Stock Return)
-// ✅ Rate Limit: 30 requests per minute
+// ✅ FIXED: DELETE SALE - NO updated_at
 // ============================================
 
 export async function DELETE(request: NextRequest) {
   try {
-    // Rate limiting: 30 requests per minute
     const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 30);
     if (!rateCheck.allowed) {
       return NextResponse.json({ success: false, error: 'محاولات كثيرة. حاول بعد دقيقة' }, { status: 429 });
@@ -382,9 +373,15 @@ export async function DELETE(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Get the sale
     const saleResult = await sql`
-      SELECT * FROM sales WHERE id = ${saleId} AND store_id = ${storeId}
+      SELECT 
+        s.*,
+        p.name as product_name,
+        sb.current_quantity as batch_current_quantity
+      FROM sales s
+      JOIN products p ON s.product_id = p.id
+      LEFT JOIN stock_batches sb ON s.batch_id = sb.id
+      WHERE s.id = ${saleId} AND s.store_id = ${storeId}
     `;
     const sale = getFirstRow(saleResult);
 
@@ -395,7 +392,6 @@ export async function DELETE(request: NextRequest) {
       }, { status: 404 });
     }
 
-    // Check ownership - Employee can only delete their own sales
     if (userType === 'employee' && sale.employee_id !== userId) {
       return NextResponse.json({
         success: false,
@@ -403,11 +399,11 @@ export async function DELETE(request: NextRequest) {
       }, { status: 403 });
     }
 
-    // Check if sale has debt reference
     if (sale.debt_id) {
-      const [debt] = await sql`
+      const debtResult = await sql`
         SELECT id, status FROM debts WHERE id = ${sale.debt_id}
       `;
+      const debt = getFirstRow(debtResult);
       
       if (debt && debt.status !== 'paid') {
         return NextResponse.json({
@@ -417,18 +413,18 @@ export async function DELETE(request: NextRequest) {
       }
     }
 
-    // Process deletion with transaction (return stock)
     await withTransaction(async (tx) => {
-      // Return stock to batch
-      await tx`
-        UPDATE stock_batches 
-        SET 
-          current_quantity = current_quantity + ${sale.quantity_sold},
-          status = 'active'
-        WHERE id = ${sale.batch_id}
-      `;
+      // ✅ FIXED: Return stock - NO updated_at
+      if (sale.batch_id) {
+        await tx`
+          UPDATE stock_batches 
+          SET 
+            current_quantity = current_quantity + ${sale.quantity_sold},
+            status = 'active'
+          WHERE id = ${sale.batch_id} AND store_id = ${storeId}
+        `;
+      }
 
-      // Create stock movement for return
       await tx`
         INSERT INTO stock_movements (
           store_id,
@@ -445,38 +441,43 @@ export async function DELETE(request: NextRequest) {
         ) VALUES (
           ${storeId},
           ${sale.product_id},
-          ${sale.batch_id},
+          ${sale.batch_id || null},
           ${userType === 'employee' ? userId : null},
           'return',
           ${sale.quantity_sold},
-          ${sale.cost_price},
-          ${sale.selling_price},
+          ${sale.cost_price || 0},
+          ${sale.selling_price || 0},
           'sale_delete',
           ${saleId},
-          ${`تم إرجاع ${sale.quantity_sold} قطعة من البيع الملغي`}
+          ${`تم إرجاع ${sale.quantity_sold} قطعة`}
         )
       `;
 
-      // Delete the sale
+      if (sale.debt_id) {
+        await tx`
+          UPDATE debts 
+          SET sale_id = NULL 
+          WHERE id = ${sale.debt_id}
+        `;
+      }
+
       await tx`
-        DELETE FROM sales WHERE id = ${saleId}
+        DELETE FROM sales 
+        WHERE id = ${saleId} AND store_id = ${storeId}
       `;
     });
 
-    // Audit
     await audit(request, auth.payload, AUDIT_ACTIONS.SALE_DELETE, 'sale', saleId, {
       product_id: sale.product_id,
       quantity: sale.quantity_sold,
-      total: sale.total_amount,
-      profit: sale.profit
     });
 
-    // Invalidate cache
     await invalidate.store(storeId);
 
     return NextResponse.json({
       success: true,
-      message: 'تم حذف البيع وإرجاع المخزون بنجاح'
+      message: `تم حذف البيع وإرجاع ${sale.quantity_sold} قطعة إلى المخزون`,
+      stock_returned: sale.quantity_sold,
     });
 
   } catch (error: any) {
