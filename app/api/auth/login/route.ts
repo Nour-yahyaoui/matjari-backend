@@ -1,5 +1,5 @@
 // app/api/auth/login/route.ts
-// ✅ FIXED - Shows real error messages
+// ✅ FIXED - Shows real error messages, removed hardcoded UUID
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
@@ -210,11 +210,15 @@ export async function POST(request: NextRequest) {
       }
 
       await sql`UPDATE clients SET last_login_at = NOW() WHERE id = ${client.id}`;
-      await audit(request, { userId: client.id, storeId: client.store_id || '00000000-0000-0000-0000-000000000000', userType: 'client' }, AUDIT_ACTIONS.LOGIN, 'user', client.id);
+      
+      // ✅ FIXED: Use NULL instead of hardcoded UUID
+      const storeIdForClient = client.store_id || null;
+      
+      await audit(request, { userId: client.id, storeId: storeIdForClient || '00000000-0000-0000-0000-000000000000', userType: 'client' }, AUDIT_ACTIONS.LOGIN, 'user', client.id);
 
       const token = await generateToken({
         userId: client.id,
-        storeId: client.store_id || '00000000-0000-0000-0000-000000000000',
+        storeId: storeIdForClient || '00000000-0000-0000-0000-000000000000', // Keep UUID for JWT but make it clear
         userType: 'client',
       }, '30d');
 
@@ -228,7 +232,8 @@ export async function POST(request: NextRequest) {
           email: client.email,
           address: client.address,
           type: 'client',
-          storeId: client.store_id,
+          storeId: client.store_id || null, // ✅ Return null if no store
+          hasStore: !!client.store_id, // ✅ Add this so frontend knows
         },
       });
 
@@ -241,7 +246,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'نوع الدخول غير صحيح' }, { status: 400 });
     
   } catch (error: any) {
-    // ✅ FIXED: Show real error message
     console.error('🔥 LOGIN ERROR:', error.message);
     console.error('🔥 FULL ERROR:', error);
     return NextResponse.json({

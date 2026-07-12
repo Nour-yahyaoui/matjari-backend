@@ -1,4 +1,6 @@
 // app/api/auth/manager/register/route.ts
+// ✅ FIXED: Proper error handling
+
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 import { SignJWT } from 'jose';
@@ -7,7 +9,7 @@ import { audit, AUDIT_ACTIONS } from '@/lib/audit';
 
 export async function POST(request: NextRequest) {
   try {
-    // ✅ Rate Limiting (5 attempts per minute - stricter for managers)
+    // ✅ Rate Limiting
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0] || 'anonymous';
     const rateCheck = await rateLimit(`register:manager:${ip}`, 60000, 5);
     
@@ -106,6 +108,13 @@ export async function POST(request: NextRequest) {
       RETURNING id, name, store_code, plan_type, expires_at
     `;
 
+    if (!store) {
+      return NextResponse.json({
+        success: false,
+        error: 'فشل إنشاء المتجر'
+      }, { status: 500 });
+    }
+
     // ============================================
     // 5. CREATE MANAGER
     // ============================================
@@ -131,6 +140,13 @@ export async function POST(request: NextRequest) {
       )
       RETURNING id, full_name, phone, email
     `;
+
+    if (!manager) {
+      return NextResponse.json({
+        success: false,
+        error: 'فشل إنشاء المدير'
+      }, { status: 500 });
+    }
 
     // ============================================
     // 6. LINK MANAGER TO STORE
@@ -179,7 +195,7 @@ export async function POST(request: NextRequest) {
       .sign(new TextEncoder().encode(process.env.JWT_SECRET!));
 
     // ============================================
-    // 9. ✅ AUDIT: Registration
+    // 9. AUDIT
     // ============================================
 
     await audit(
@@ -203,7 +219,7 @@ export async function POST(request: NextRequest) {
     );
 
     // ============================================
-    // 10. RESPONSE WITH RATE LIMIT HEADERS
+    // 10. RESPONSE
     // ============================================
 
     const response = NextResponse.json({
@@ -225,7 +241,6 @@ export async function POST(request: NextRequest) {
       }
     }, { status: 201 });
 
-    // Rate limit headers
     response.headers.set('X-RateLimit-Limit', rateCheck.limit.toString());
     response.headers.set('X-RateLimit-Remaining', rateCheck.remaining.toString());
     response.headers.set('X-RateLimit-Reset', Math.ceil(rateCheck.resetTime / 1000).toString());
@@ -233,10 +248,14 @@ export async function POST(request: NextRequest) {
     return response;
 
   } catch (error: any) {
-    console.error('Manager register error:', error.message);
+    console.error('❌ Manager register error:', error.message);
+    console.error('❌ Stack:', error.stack);
+    
+    // ✅ Return detailed error for debugging
     return NextResponse.json({
       success: false,
-      error: 'حدث خطأ في الخادم'
+      error: error.message || 'حدث خطأ في الخادم',
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
     }, { status: 500 });
   }
 }

@@ -1,6 +1,5 @@
 // app/api/debts/route.ts
-// COMPLETE DEBTS CRUD - GET, POST, PUT, DELETE
-// FULLY FIXED - No type errors
+// ✅ FIXED: Customer name is REQUIRED, added phone + created_by + audit
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
@@ -13,16 +12,16 @@ import { invalidate } from '@/lib/cache';
 import { z } from 'zod';
 
 // ============================================
-// VALIDATION SCHEMAS
+// ✅ VALIDATION SCHEMA - Customer name REQUIRED
 // ============================================
 
 const CreateDebtSchema = z.object({
   customer_name: z.string().min(2, 'اسم العميل مطلوب'),
-  customer_phone: z.string().optional(),
+  customer_phone: z.string().optional(), // ✅ Optional
   total_amount: z.number().positive('المبلغ مطلوب'),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   sale_id: z.string().uuid().optional(),
-  notes: z.string().optional(),
+  notes: z.string().optional(), // ✅ Optional
 });
 
 const UpdateDebtSchema = z.object({
@@ -76,24 +75,19 @@ export async function GET(request: NextRequest) {
     let query = sql`
       SELECT 
         d.*,
-        c.full_name as customer_full_name,
-        c.phone as customer_phone,
-        c.email as customer_email
+        m.full_name as created_by_name,
+        m.phone as created_by_phone
       FROM debts d
-      LEFT JOIN clients c ON d.client_id = c.id
+      LEFT JOIN managers m ON d.created_by = m.id
       WHERE d.store_id = ${storeId}
     `;
 
     if (status) {
-      query = sql`
-        ${query} AND d.status = ${status}
-      `;
+      query = sql`${query} AND d.status = ${status}`;
     }
 
     if (customer_name) {
-      query = sql`
-        ${query} AND d.customer_name ILIKE ${'%' + customer_name + '%'}
-      `;
+      query = sql`${query} AND d.customer_name ILIKE ${'%' + customer_name + '%'}`;
     }
 
     query = sql`
@@ -105,13 +99,21 @@ export async function GET(request: NextRequest) {
     const debtsResult = await query;
     const debts = getRows(debtsResult);
 
-    // ✅ FIXED: Count query with getCount
-    const countResult = await sql`
+    // Count query
+    let countQuery = sql`
       SELECT COUNT(*) as total FROM debts
       WHERE store_id = ${storeId}
-      ${status ? sql`AND status = ${status}` : sql``}
-      ${customer_name ? sql`AND customer_name ILIKE ${'%' + customer_name + '%'}` : sql``}
     `;
+
+    if (status) {
+      countQuery = sql`${countQuery} AND status = ${status}`;
+    }
+
+    if (customer_name) {
+      countQuery = sql`${countQuery} AND customer_name ILIKE ${'%' + customer_name + '%'}`;
+    }
+
+    const countResult = await countQuery;
     const total = getCount(countResult);
 
     return NextResponse.json({
@@ -127,7 +129,7 @@ export async function GET(request: NextRequest) {
 }
 
 // ============================================
-// CREATE DEBT (POST) - Audited
+// ✅ CREATE DEBT - Customer name REQUIRED
 // ============================================
 
 export async function POST(request: NextRequest) {
@@ -171,7 +173,7 @@ export async function POST(request: NextRequest) {
 
     const { customer_name, customer_phone, total_amount, due_date, sale_id, notes } = result.data;
 
-    // ✅ FIXED: Insert and get result
+    // ✅ Insert debt with created_by
     const debtResult = await sql`
       INSERT INTO debts (
         store_id,
@@ -211,11 +213,13 @@ export async function POST(request: NextRequest) {
       `;
     }
 
-    // Audit
+    // ✅ Audit
     await audit(request, auth.payload, AUDIT_ACTIONS.DEBT_CREATE, 'debt', debt.id, {
       customer_name,
+      customer_phone,
       total_amount,
-      due_date
+      due_date,
+      created_by: userId
     });
 
     await invalidate.store(storeId);
@@ -223,7 +227,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: 'تم إنشاء الدين بنجاح',
-      debt
+      debt: {
+        ...debt,
+        created_by_name: 'مدير', // Will be populated in GET
+      }
     }, { status: 201 });
 
   } catch (error: any) {
@@ -232,7 +239,7 @@ export async function POST(request: NextRequest) {
 }
 
 // ============================================
-// UPDATE DEBT (PUT) - Audited
+// UPDATE DEBT
 // ============================================
 
 export async function PUT(request: NextRequest) {
@@ -302,7 +309,6 @@ export async function PUT(request: NextRequest) {
 
     const { customer_name, customer_phone, total_amount, due_date, notes, status } = result.data;
 
-    // ✅ FIXED: Use COALESCE with template literals
     const updatedResult = await sql`
       UPDATE debts 
       SET 
@@ -322,7 +328,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'فشل تحديث الدين' }, { status: 500 });
     }
 
-    // Audit
+    // ✅ Audit
     await audit(request, auth.payload, AUDIT_ACTIONS.DEBT_UPDATE, 'debt', debtId, {
       changes: result.data
     });
@@ -341,7 +347,7 @@ export async function PUT(request: NextRequest) {
 }
 
 // ============================================
-// DELETE DEBT (DELETE) - Audited
+// DELETE DEBT
 // ============================================
 
 export async function DELETE(request: NextRequest) {
@@ -407,7 +413,7 @@ export async function DELETE(request: NextRequest) {
       DELETE FROM debts WHERE id = ${debtId} AND store_id = ${storeId}
     `;
 
-    // Audit
+    // ✅ Audit
     await audit(request, auth.payload, AUDIT_ACTIONS.DEBT_DELETE, 'debt', debtId, {
       customer_name: existing.customer_name,
       total_amount: existing.total_amount

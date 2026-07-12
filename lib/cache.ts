@@ -108,6 +108,7 @@ export const cacheKeys = {
   dashboard: (storeId: string, date: string) => `dashboard:${storeId}:${date}`,
   stats: (storeId: string, date: string) => `stats:${storeId}:${date}`,
   globalStats: (userId: string, date: string) => `global:${userId}:${date}`,
+   dashboardStats: (storeId: string) => `dashboard:stats:${storeId}`,
   
   // Products
   products: (storeId: string, page: number, search: string, category: string) => 

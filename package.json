@@ -12,6 +12,7 @@
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
     "crypto": "^1.0.1",
+    "dotenv": "^17.4.2",
     "expo-server-sdk": "^6.1.0",
     "ioredis": "^5.11.1",
     "jose": "^6.2.3",

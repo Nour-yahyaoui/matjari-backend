@@ -35,6 +35,7 @@ export interface AuthSuccess {
 export interface AuthFailure {
   success: false;
   error: string;
+  expired?: boolean; 
   status: number;
 }
 

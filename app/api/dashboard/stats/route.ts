@@ -1,10 +1,12 @@
 // app/api/dashboard/stats/route.ts
-// ✅ FULL FIXED - Always returns fresh data for current store
+// ✅ ADDED: Rate limiting for refresh button
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuth, checkPlanExpiry } from '../../../../lib/auth';
-import { getFirstRow } from '../../../../lib/db';
+import { verifyAuth, checkPlanExpiry } from '@/lib/auth';
+import { getFirstRow } from '@/lib/db';
+import { rateLimit } from '@/lib/redis';
+import { cache, cacheKeys } from '@/lib/cache';
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,22 +18,25 @@ export async function GET(request: NextRequest) {
     const { userId, storeId, userType } = auth.payload;
     const sql = neon(process.env.DATABASE_URL!);
 
-    // ✅ Always get fresh store data
-    const storeResult = await sql`
-      SELECT id, name, plan_type, expires_at, is_active 
-      FROM stores 
-      WHERE id = ${storeId} AND is_deleted = false
-    `;
-    const store = getFirstRow(storeResult);
+    // ✅ RATE LIMIT: Dashboard refresh
+    // Allow 10 refreshes per minute per user
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0] || 'anonymous';
+    const rateKey = `dashboard:refresh:${userId}:${ip}`;
+    const rateCheck = await rateLimit(rateKey, 60000, 10);
 
-    if (!store) {
+    if (!rateCheck.allowed) {
+      const resetSeconds = Math.ceil((rateCheck.resetTime - Date.now()) / 1000);
       return NextResponse.json({
         success: false,
-        error: 'المتجر غير موجود'
-      }, { status: 404 });
+        error: `محاولات تحديث كثيرة. حاول بعد ${resetSeconds} ثانية`,
+        rate_limited: true,
+        reset_after: resetSeconds,
+        limit: 10,
+        remaining: 0
+      }, { status: 429 });
     }
 
-    // Check plan expiry for non-clients
+    // Check plan expiry
     if (userType !== 'client') {
       const planCheck = await checkPlanExpiry(sql, storeId);
       if (!planCheck.valid) {
@@ -43,8 +48,24 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // ✅ Get fresh stats based on storeId
-    const [stats] = await sql`
+    // ✅ Check cache first
+    const cacheKey = cacheKeys.dashboardStats(storeId);
+    const cached = await cache.get(cacheKey);
+    if (cached) {
+      return NextResponse.json({
+        success: true,
+        fromCache: true,
+        stats: cached,
+        rate_limit: {
+          remaining: rateCheck.remaining - 1,
+          limit: 10,
+          reset_after: Math.ceil((rateCheck.resetTime - Date.now()) / 1000)
+        }
+      });
+    }
+
+    // ✅ Get fresh stats
+    const statsResult = await sql`
       SELECT
         (SELECT COUNT(*) FROM products WHERE store_id = ${storeId} AND is_archived = false) as products_count,
         (SELECT COUNT(*) FROM employees WHERE store_id = ${storeId} AND is_active = true) as employees_count,
@@ -56,11 +77,25 @@ export async function GET(request: NextRequest) {
         COALESCE((SELECT SUM(remaining_balance) FROM debts WHERE store_id = ${storeId} AND status IN ('active', 'waiting')), 0) as total_debts,
         COALESCE((SELECT SUM(daily_salary) FROM employees WHERE store_id = ${storeId} AND is_active = true), 0) as total_salaries,
         (SELECT COUNT(*) FROM losses WHERE store_id = ${storeId} AND DATE(occurred_at) = CURRENT_DATE) as today_losses,
-        COALESCE((SELECT SUM(cost_price * quantity) FROM losses WHERE store_id = ${storeId} AND DATE(occurred_at) = CURRENT_DATE), 0) as today_losses_cost
+        COALESCE((SELECT SUM(cost_price * quantity) FROM losses WHERE store_id = ${storeId} AND DATE(occurred_at) = CURRENT_DATE), 0) as today_losses_cost,
+        COALESCE((SELECT SUM(profit) FROM sales WHERE store_id = ${storeId} AND DATE(sold_at) = CURRENT_DATE), 0) as today_net_profit,
+        COALESCE((SELECT SUM(profit) FROM sales WHERE store_id = ${storeId} AND DATE(sold_at) = CURRENT_DATE), 0) as today_gross_profit
     `;
+    const stats = getFirstRow(statsResult);
 
-    // ✅ Build permissions based on plan
-    const planType = store.plan_type || 'basic';
+    // ✅ Cache for 30 seconds
+    await cache.set(cacheKey, stats, 30);
+
+    // Get store info
+    const storeResult = await sql`
+      SELECT id, name, plan_type, expires_at, is_active
+      FROM stores
+      WHERE id = ${storeId} AND is_deleted = false
+    `;
+    const store = getFirstRow(storeResult);
+
+    // Build permissions based on plan
+    const planType = store?.plan_type || 'basic';
     const permissions = {
       canViewDashboard: true,
       canViewSales: true,
@@ -81,28 +116,19 @@ export async function GET(request: NextRequest) {
       canViewClients: planType === 'premium',
     };
 
-    // ✅ Return with fresh store data
     return NextResponse.json({
       success: true,
-      planType: store.plan_type,
-      expiresAt: store.expires_at,
-      storeName: store.name,
-      stats: {
-        products_count: parseInt(stats?.products_count || 0),
-        employees_count: parseInt(stats?.employees_count || 0),
-        clients_count: parseInt(stats?.clients_count || 0),
-        today_revenue: parseFloat(stats?.today_revenue || 0),
-        today_profit: parseFloat(stats?.today_profit || 0),
-        today_sales: parseInt(stats?.today_sales || 0),
-        pending_orders: parseInt(stats?.pending_orders || 0),
-        total_debts: parseFloat(stats?.total_debts || 0),
-        total_salaries: parseFloat(stats?.total_salaries || 0),
-        today_losses: parseInt(stats?.today_losses || 0),
-        today_losses_cost: parseFloat(stats?.today_losses_cost || 0),
-        today_net_profit: parseFloat(stats?.today_profit || 0),
-        today_gross_profit: parseFloat(stats?.today_profit || 0),
-      },
+      fromCache: false,
+      planType: store?.plan_type,
+      expiresAt: store?.expires_at,
+      storeName: store?.name,
+      stats,
       permissions,
+      rate_limit: {
+        remaining: rateCheck.remaining - 1,
+        limit: 10,
+        reset_after: Math.ceil((rateCheck.resetTime - Date.now()) / 1000)
+      }
     });
 
   } catch (error: any) {

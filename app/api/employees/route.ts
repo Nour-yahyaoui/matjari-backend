@@ -1,6 +1,5 @@
 // app/api/employees/route.ts
-// COMPLETE EMPLOYEES CRUD - GET, POST, PUT, DELETE
-// With Audit Logging, Rate Limiting, and Error Handling
+// ✅ COMPLETE: GET, POST, PUT, PATCH, DELETE with proper error handling
 
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
@@ -28,6 +27,7 @@ const UpdateEmployeeSchema = z.object({
   full_name: z.string().min(2).optional(),
   daily_salary: z.number().min(0).optional(),
   is_active: z.boolean().optional(),
+  access_code: z.string().regex(/^\d{6}$/, 'رمز الدخول 6 أرقام').optional(),
 });
 
 // ============================================
@@ -48,7 +48,6 @@ export async function GET(request: NextRequest) {
 
     const { storeId, userType } = auth.payload;
 
-    // Only manager can view employees
     if (userType !== 'manager') {
       return NextResponse.json({ success: false, error: 'غير مصرح - المدير فقط' }, { status: 403 });
     }
@@ -68,6 +67,7 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(parseInt(searchParams.get('limit') || '20'), 50);
     const offset = parseInt(searchParams.get('offset') || '0');
     const isActive = searchParams.get('is_active');
+    const search = searchParams.get('search') || '';
 
     let query = sql`
       SELECT 
@@ -84,6 +84,15 @@ export async function GET(request: NextRequest) {
       WHERE store_id = ${storeId}
     `;
 
+    if (search) {
+      query = sql`
+        ${query} AND (
+          full_name ILIKE ${'%' + search + '%'} 
+          OR phone ILIKE ${'%' + search + '%'}
+        )
+      `;
+    }
+
     if (isActive !== null) {
       query = sql`${query} AND is_active = ${isActive === 'true'}`;
     }
@@ -92,18 +101,38 @@ export async function GET(request: NextRequest) {
     const employeesResult = await query;
     const employees = getRows(employeesResult);
 
-    // Mask access code for display
+    // Don't return access_code or hash - just a flag
     const maskedEmployees = employees.map((emp: any) => ({
-      ...emp,
-      access_code_masked: emp.access_code_hash ? emp.access_code_hash.substring(0, 4) + '****' : null,
-      access_code_hash: undefined, // Remove hash from response
+      id: emp.id,
+      full_name: emp.full_name,
+      phone: emp.phone,
+      daily_salary: emp.daily_salary,
+      is_active: emp.is_active,
+      has_access_code: !!emp.access_code_hash,
+      last_login_at: emp.last_login_at,
+      created_at: emp.created_at,
+      updated_at: emp.updated_at,
     }));
 
-    const [countResult] = await sql`
+    let countQuery = sql`
       SELECT COUNT(*) as total FROM employees WHERE store_id = ${storeId}
-      ${isActive !== null ? sql`AND is_active = ${isActive === 'true'}` : sql``}
     `;
-    const total = parseInt(countResult?.total || 0);
+
+    if (search) {
+      countQuery = sql`
+        ${countQuery} AND (
+          full_name ILIKE ${'%' + search + '%'} 
+          OR phone ILIKE ${'%' + search + '%'}
+        )
+      `;
+    }
+
+    if (isActive !== null) {
+      countQuery = sql`${countQuery} AND is_active = ${isActive === 'true'}`;
+    }
+
+    const countResult = await countQuery;
+    const total = getCount(countResult);
 
     return NextResponse.json({
       success: true,
@@ -113,12 +142,16 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error: any) {
-    return handleError(error, 'employees.get');
+    console.error('❌ GET Employees Error:', error.message);
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'حدث خطأ في تحميل الموظفين'
+    }, { status: 500 });
   }
 }
 
 // ============================================
-// CREATE EMPLOYEE (POST) - Audited
+// CREATE EMPLOYEE (POST)
 // ============================================
 
 export async function POST(request: NextRequest) {
@@ -135,7 +168,6 @@ export async function POST(request: NextRequest) {
 
     const { userId, storeId, userType } = auth.payload;
 
-    // Only manager can create employees
     if (userType !== 'manager') {
       return NextResponse.json({ success: false, error: 'غير مصرح - المدير فقط' }, { status: 403 });
     }
@@ -151,8 +183,7 @@ export async function POST(request: NextRequest) {
       }, { status: 403 });
     }
 
-    // Check plan supports employees
-    if (planCheck.store.plan_type === 'trial' || planCheck.store.plan_type === 'basic') {
+    if (planCheck.store?.plan_type === 'trial' || planCheck.store?.plan_type === 'basic') {
       return NextResponse.json({
         success: false,
         error: 'الخطة الحالية لا تدعم إضافة موظفين. يرجى الترقية.'
@@ -171,10 +202,10 @@ export async function POST(request: NextRequest) {
 
     const { full_name, phone, access_code, daily_salary } = result.data;
 
-    // Check if employee already exists
-    const [existing] = await sql`
+    const existingResult = await sql`
       SELECT id FROM employees WHERE store_id = ${storeId} AND phone = ${phone}
     `;
+    const existing = getFirstRow(existingResult);
 
     if (existing) {
       return NextResponse.json({
@@ -183,10 +214,9 @@ export async function POST(request: NextRequest) {
       }, { status: 409 });
     }
 
-    // Hash access code
     const codeHash = await bcrypt.hash(access_code, 10);
 
-    const [employee] = await sql`
+    const employeeResult = await sql`
       INSERT INTO employees (
         store_id,
         full_name,
@@ -200,17 +230,20 @@ export async function POST(request: NextRequest) {
         ${codeHash},
         ${daily_salary || 0}
       )
-      RETURNING id, full_name, phone, daily_salary, created_at
+      RETURNING id, full_name, phone, daily_salary, is_active, created_at
     `;
+    const employee = getFirstRow(employeeResult);
 
-    // Audit
+    if (!employee) {
+      return NextResponse.json({ success: false, error: 'فشل إنشاء الموظف' }, { status: 500 });
+    }
+
     await audit(request, auth.payload, AUDIT_ACTIONS.EMPLOYEE_CREATE, 'employee', employee.id, {
       full_name,
       phone,
       daily_salary
     });
 
-    // Invalidate cache
     await invalidate.store(storeId);
 
     return NextResponse.json({
@@ -218,17 +251,21 @@ export async function POST(request: NextRequest) {
       message: 'تم إضافة الموظف بنجاح',
       employee: {
         ...employee,
-        access_code // Return access code for the employee to use
+        access_code // Return plain code for the modal
       }
     }, { status: 201 });
 
   } catch (error: any) {
-    return handleError(error, 'employees.post');
+    console.error('❌ POST Employee Error:', error.message);
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'حدث خطأ في إضافة الموظف'
+    }, { status: 500 });
   }
 }
 
 // ============================================
-// UPDATE EMPLOYEE (PUT) - Audited
+// UPDATE EMPLOYEE (PUT)
 // ============================================
 
 export async function PUT(request: NextRequest) {
@@ -250,6 +287,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const sql = neon(process.env.DATABASE_URL!);
+
     const { searchParams } = new URL(request.url);
     const employeeId = searchParams.get('id');
 
@@ -266,11 +304,11 @@ export async function PUT(request: NextRequest) {
       }, { status: 403 });
     }
 
-    // Check employee exists
-    const [existing] = await sql`
+    const existingResult = await sql`
       SELECT id, full_name FROM employees 
       WHERE id = ${employeeId} AND store_id = ${storeId}
     `;
+    const existing = getFirstRow(existingResult);
 
     if (!existing) {
       return NextResponse.json({
@@ -289,9 +327,8 @@ export async function PUT(request: NextRequest) {
       }, { status: 400 });
     }
 
-    const { full_name, daily_salary, is_active } = result.data;
+    const { full_name, daily_salary, is_active, access_code } = result.data;
 
-    // Build dynamic update
     const updates = [];
     const values = [];
     let paramIndex = 1;
@@ -308,13 +345,17 @@ export async function PUT(request: NextRequest) {
       updates.push(`is_active = $${paramIndex++}`);
       values.push(is_active);
     }
+    if (access_code !== undefined) {
+      const codeHash = await bcrypt.hash(access_code, 10);
+      updates.push(`access_code_hash = $${paramIndex++}`);
+      values.push(codeHash);
+    }
 
     if (updates.length === 0) {
       return NextResponse.json({ success: false, error: 'لا توجد بيانات للتحديث' }, { status: 400 });
     }
 
     updates.push('updated_at = NOW()');
-    values.push(employeeId, storeId);
 
     const query = `
       UPDATE employees 
@@ -323,14 +364,19 @@ export async function PUT(request: NextRequest) {
       RETURNING id, full_name, phone, daily_salary, is_active, updated_at
     `;
 
-    const [updated] = await sql.query(query, values);
+    values.push(employeeId, storeId);
 
-    // Audit
+    const updatedResult = await sql.query(query, values);
+    const updated = getFirstRow(updatedResult);
+
+    if (!updated) {
+      return NextResponse.json({ success: false, error: 'فشل تحديث الموظف' }, { status: 500 });
+    }
+
     await audit(request, auth.payload, AUDIT_ACTIONS.EMPLOYEE_UPDATE, 'employee', employeeId, {
       changes: result.data
     });
 
-    // Invalidate cache
     await invalidate.store(storeId);
 
     return NextResponse.json({
@@ -340,12 +386,124 @@ export async function PUT(request: NextRequest) {
     });
 
   } catch (error: any) {
-    return handleError(error, 'employees.put');
+    console.error('❌ PUT Employee Error:', error.message);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+// app/api/employees/route.ts - FIXED PATCH handler
+
+// ============================================
+// PATCH EMPLOYEE - Toggle Active Status
+// ============================================
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const rateCheck = await rateLimit(`api:${request.headers.get('x-forwarded-for') || 'anonymous'}`, 60000, 30);
+    if (!rateCheck.allowed) {
+      return NextResponse.json({ success: false, error: 'محاولات كثيرة' }, { status: 429 });
+    }
+
+    const auth = await verifyAuth(request);
+    if (!auth.success) {
+      return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    }
+
+    const { userId, storeId, userType } = auth.payload;
+
+    if (userType !== 'manager') {
+      return NextResponse.json({
+        success: false,
+        error: 'غير مصرح - المدير فقط'
+      }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const employeeId = searchParams.get('id');
+
+    if (!employeeId) {
+      return NextResponse.json({
+        success: false,
+        error: 'معرف الموظف مطلوب'
+      }, { status: 400 });
+    }
+
+    const body = await request.json();
+    const { action } = body; // 'deactivate' or 'activate'
+
+    if (!['deactivate', 'activate'].includes(action)) {
+      return NextResponse.json({
+        success: false,
+        error: 'الإجراء غير صالح. استخدم deactivate أو activate'
+      }, { status: 400 });
+    }
+
+    const sql = neon(process.env.DATABASE_URL!);
+
+    const planCheck = await checkPlanExpiry(sql, storeId);
+    if (!planCheck.valid) {
+      return NextResponse.json({
+        success: false,
+        error: planCheck.error,
+        expired: planCheck.expired || false
+      }, { status: 403 });
+    }
+
+    // Check employee exists
+    const existingResult = await sql`
+      SELECT id, full_name, is_active FROM employees 
+      WHERE id = ${employeeId} AND store_id = ${storeId}
+    `;
+    const existing = getFirstRow(existingResult);
+
+    if (!existing) {
+      return NextResponse.json({
+        success: false,
+        error: 'الموظف غير موجود'
+      }, { status: 404 });
+    }
+
+    const isActive = action === 'activate';
+
+    // Toggle active status
+    await sql`
+      UPDATE employees 
+      SET 
+        is_active = ${isActive},
+        updated_at = NOW()
+      WHERE id = ${employeeId} AND store_id = ${storeId}
+    `;
+
+    // ✅ FIXED: Use EMPLOYEE_UPDATE instead of non-existent constants
+    await audit(request, auth.payload, AUDIT_ACTIONS.EMPLOYEE_UPDATE, 'employee', employeeId, {
+      name: existing.full_name,
+      action: action,
+      previous_status: existing.is_active,
+      new_status: isActive
+    });
+
+    await invalidate.store(storeId);
+
+    return NextResponse.json({
+      success: true,
+      message: isActive ? 'تم تفعيل الموظف بنجاح' : 'تم إلغاء تفعيل الموظف بنجاح',
+      employee: {
+        id: employeeId,
+        is_active: isActive
+      }
+    });
+
+  } catch (error: any) {
+    console.error('PATCH Employee error:', error.message);
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'حدث خطأ في تحديث حالة الموظف'
+    }, { status: 500 });
   }
 }
 
 // ============================================
-// DELETE EMPLOYEE (DELETE) - Soft Delete
+// DELETE EMPLOYEE - Soft Delete
 // ============================================
 
 export async function DELETE(request: NextRequest) {
@@ -367,6 +525,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const sql = neon(process.env.DATABASE_URL!);
+
     const { searchParams } = new URL(request.url);
     const employeeId = searchParams.get('id');
 
@@ -383,11 +542,11 @@ export async function DELETE(request: NextRequest) {
       }, { status: 403 });
     }
 
-    // Check employee exists
-    const [existing] = await sql`
+    const existingResult = await sql`
       SELECT id, full_name FROM employees 
       WHERE id = ${employeeId} AND store_id = ${storeId}
     `;
+    const existing = getFirstRow(existingResult);
 
     if (!existing) {
       return NextResponse.json({
@@ -396,19 +555,17 @@ export async function DELETE(request: NextRequest) {
       }, { status: 404 });
     }
 
-    // Soft delete
+    // Soft delete - set inactive
     await sql`
       UPDATE employees 
       SET is_active = false, updated_at = NOW()
       WHERE id = ${employeeId} AND store_id = ${storeId}
     `;
 
-    // Audit
     await audit(request, auth.payload, AUDIT_ACTIONS.EMPLOYEE_DELETE, 'employee', employeeId, {
       name: existing.full_name
     });
 
-    // Invalidate cache
     await invalidate.store(storeId);
 
     return NextResponse.json({
@@ -417,6 +574,7 @@ export async function DELETE(request: NextRequest) {
     });
 
   } catch (error: any) {
-    return handleError(error, 'employees.delete');
+    console.error('❌ DELETE Employee Error:', error.message);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }

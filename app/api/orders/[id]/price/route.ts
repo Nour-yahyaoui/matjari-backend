@@ -229,13 +229,11 @@ export async function PUT(
       const totalPrice = orderItem.quantity * item.unit_price;
       totalAmount += totalPrice;
 
-      // ✅ FIX: Remove total_price from UPDATE - it's GENERATED
       await sql`
         UPDATE order_items 
         SET 
           unit_price = ${item.unit_price},
           is_price_manually_set = true
-          -- ✅ total_price is GENERATED ALWAYS, PostgreSQL handles it
         WHERE id = ${item.id} AND order_id = ${orderId}
       `;
 
@@ -246,7 +244,8 @@ export async function PUT(
     const deliveryFee = parseFloat(delivery_fee) || 0;
     totalAmount += deliveryFee;
 
-    // Update order
+    // ✅ FIXED: DO NOT update status to 'confirmed' here
+    // The confirm route handles status changes separately
     await sql`
       UPDATE orders 
       SET 
@@ -255,7 +254,6 @@ export async function PUT(
         is_price_set = true,
         price_set_by = ${userId},
         price_set_at = NOW(),
-        status = 'confirmed',
         updated_at = NOW()
       WHERE id = ${orderId} AND store_id = ${storeId}
     `;
@@ -274,7 +272,7 @@ export async function PUT(
 
     return NextResponse.json({
       success: true,
-      message: 'تم تأكيد الطلب مع الأسعار',
+      message: 'تم تحديد الأسعار بنجاح. قم بتأكيد الطلب الآن.',
       order: updatedOrder,
       items: updatedItems
     });

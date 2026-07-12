@@ -2,6 +2,7 @@
 import { neon } from '@neondatabase/serverless';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth, checkPlanExpiry } from '../../../lib/auth';
+import { withTransaction, getFirstRow } from '../../../lib/db';
 
 // ============================================
 // UPDATE DEBT
@@ -38,60 +39,65 @@ export async function PUT(request: NextRequest) {
       }, { status: 403 });
     }
 
-    // Get existing debt
-    const [existing] = await sql`
-      SELECT * FROM debts WHERE id = ${debt_id} AND store_id = ${storeId}
-    `;
+    // ✅ Use transaction
+    const result = await withTransaction(async (tx) => {
+      // Get existing debt - ✅ FIXED: use getFirstRow()
+      const existingResult = await tx`
+        SELECT * FROM debts WHERE id = ${debt_id} AND store_id = ${storeId}
+      `;
+      const existing = getFirstRow(existingResult);
 
-    if (!existing) {
-      return NextResponse.json({ success: false, error: 'الدين غير موجود' }, { status: 404 });
-    }
+      if (!existing) {
+        throw new Error('الدين غير موجود');
+      }
 
-    // Validation
-    if (!customer_name) {
-      return NextResponse.json({ success: false, error: 'اسم العميل مطلوب' }, { status: 400 });
-    }
-    if (!total_amount || total_amount <= 0) {
-      return NextResponse.json({ success: false, error: 'المبلغ مطلوب' }, { status: 400 });
-    }
+      // Validation
+      if (!customer_name) {
+        throw new Error('اسم العميل مطلوب');
+      }
+      if (!total_amount || total_amount <= 0) {
+        throw new Error('المبلغ مطلوب');
+      }
 
-    // Calculate new values
-    const newTotal = parseFloat(total_amount);
-    const currentPaid = parseFloat(existing.amount_paid) || 0;
-    let newAmountPaid = currentPaid;
+      // Calculate new values
+      const newTotal = parseFloat(total_amount);
+      const currentPaid = parseFloat(existing.amount_paid) || 0;
+      let newAmountPaid = currentPaid;
 
-    // If total_amount is less than amount_paid, adjust
-    if (currentPaid > newTotal) {
-      newAmountPaid = newTotal;
-    }
+      // If total_amount is less than amount_paid, adjust
+      if (currentPaid > newTotal) {
+        newAmountPaid = newTotal;
+      }
 
-    // ✅ Status: 'waiting' or 'paid' (now allowed in DB)
-    const newStatus = newTotal <= newAmountPaid ? 'paid' : 'waiting';
+      // ✅ FIXED: Use valid ENUM values: 'active', 'paid', 'overdue', 'cancelled'
+      const newStatus = newTotal <= newAmountPaid ? 'paid' : 'active';
 
-    // Update debt
-    await sql`
-      UPDATE debts 
-      SET 
-        customer_name = ${customer_name},
-        customer_phone = ${customer_phone || null},
-        total_amount = ${newTotal},
-        amount_paid = ${newAmountPaid},
-        due_date = ${due_date || null},
-        notes = ${notes || null},
-        status = ${newStatus},
-        updated_at = NOW()
-      WHERE id = ${debt_id} AND store_id = ${storeId}
-    `;
+      // Update debt
+      await tx`
+        UPDATE debts 
+        SET 
+          customer_name = ${customer_name},
+          customer_phone = ${customer_phone || null},
+          total_amount = ${newTotal},
+          amount_paid = ${newAmountPaid},
+          due_date = ${due_date || null},
+          notes = ${notes || null},
+          status = ${newStatus},
+          updated_at = NOW()
+        WHERE id = ${debt_id} AND store_id = ${storeId}
+      `;
 
-    // Get updated debt
-    const [updated] = await sql`
-      SELECT * FROM debts WHERE id = ${debt_id}
-    `;
+      // Get updated debt - ✅ FIXED: use getFirstRow()
+      const updatedResult = await tx`
+        SELECT * FROM debts WHERE id = ${debt_id}
+      `;
+      return getFirstRow(updatedResult);
+    });
 
     return NextResponse.json({
       success: true,
       message: 'تم تحديث الدين بنجاح',
-      debt: updated
+      debt: result
     });
 
   } catch (error: any) {
@@ -138,31 +144,35 @@ export async function DELETE(request: NextRequest) {
       }, { status: 403 });
     }
 
-    // Check if debt exists
-    const [existing] = await sql`
-      SELECT * FROM debts WHERE id = ${debt_id} AND store_id = ${storeId}
-    `;
+    // ✅ Use transaction
+    await withTransaction(async (tx) => {
+      // Check if debt exists - ✅ FIXED: use getFirstRow()
+      const existingResult = await tx`
+        SELECT * FROM debts WHERE id = ${debt_id} AND store_id = ${storeId}
+      `;
+      const existing = getFirstRow(existingResult);
 
-    if (!existing) {
-      return NextResponse.json({ success: false, error: 'الدين غير موجود' }, { status: 404 });
-    }
+      if (!existing) {
+        throw new Error('الدين غير موجود');
+      }
 
-    // ✅ Step 1: Clear debt_id from sales that reference this debt
-    await sql`
-      UPDATE sales 
-      SET debt_id = NULL 
-      WHERE debt_id = ${debt_id} AND store_id = ${storeId}
-    `;
+      // Step 1: Clear debt_id from sales that reference this debt
+      await tx`
+        UPDATE sales 
+        SET debt_id = NULL 
+        WHERE debt_id = ${debt_id} AND store_id = ${storeId}
+      `;
 
-    // ✅ Step 2: Delete debt payments
-    await sql`
-      DELETE FROM debt_payments WHERE debt_id = ${debt_id}
-    `;
+      // Step 2: Delete debt payments
+      await tx`
+        DELETE FROM debt_payments WHERE debt_id = ${debt_id}
+      `;
 
-    // ✅ Step 3: Delete debt
-    await sql`
-      DELETE FROM debts WHERE id = ${debt_id} AND store_id = ${storeId}
-    `;
+      // Step 3: Delete debt
+      await tx`
+        DELETE FROM debts WHERE id = ${debt_id} AND store_id = ${storeId}
+      `;
+    });
 
     return NextResponse.json({
       success: true,
