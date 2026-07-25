@@ -2,3 +2,5 @@
 {"context":"sales.get","environment":"development","level":"error","message":"Error G1O6T1GD: Error connecting to database: TypeError: fetch failed","service":"store-api","timestamp":"2026-07-11 12:30:01"}
 {"context":"sales.get","environment":"development","level":"error","message":"Error MIH7RO2Y: Error connecting to database: TypeError: fetch failed","service":"store-api","timestamp":"2026-07-11 12:30:01"}
 {"context":"sales.get","environment":"development","level":"error","message":"Error 8KWRWCR2: Error connecting to database: TypeError: fetch failed","service":"store-api","timestamp":"2026-07-11 12:37:34"}
+{"code":"55000","context":"products.post","environment":"production","level":"error","message":"Error 3M73LGY1: cannot refresh materialized view \"public.product_barcode_lookup\" concurrently","service":"store-api","timestamp":"2026-07-20 16:30:55"}
+{"code":"55000","context":"products.post","environment":"production","level":"error","message":"Error FFOQU21Y: cannot refresh materialized view \"public.product_barcode_lookup\" concurrently","service":"store-api","timestamp":"2026-07-20 16:31:27"}
