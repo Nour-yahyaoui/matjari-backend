@@ -16,8 +16,6 @@ export async function GET(request: NextRequest) {
   const startTime = Date.now();
 
   try {
-    console.log('📡 Barcode API called');
-    
     const auth = await verifyAuth(request);
     if (!auth.success) {
       return NextResponse.json({
@@ -50,9 +48,6 @@ export async function GET(request: NextRequest) {
       }, { status: 400 });
     }
 
-    console.log('🔍 Searching for barcode:', barcode);
-    console.log('📦 Store ID:', storeId);
-
     const sql = neon(process.env.DATABASE_URL!);
 
     // ✅ STEP 1: Check if any product exists with this barcode
@@ -76,14 +71,9 @@ export async function GET(request: NextRequest) {
       LIMIT 1
     `;
 
-    console.log('📦 SQL Query Result rows:', checkResult?.length || 0);
-
     const product = getFirstRow(checkResult);
 
-    // ✅ If product not found by barcode, try searching by name (fallback for debugging)
     if (!product) {
-      console.log('❌ Product not found for barcode:', barcode);
-      
       // ✅ FOR DEBUGGING: Return all products so we can see what's in the DB
       const allProductsResult = await sql`
         SELECT id, name, barcode 
@@ -93,7 +83,6 @@ export async function GET(request: NextRequest) {
         LIMIT 10
       `;
       const allProducts = getRows(allProductsResult);
-      console.log('📦 All products in DB:', allProducts);
 
       return NextResponse.json({
         success: false,
@@ -110,8 +99,6 @@ export async function GET(request: NextRequest) {
         },
       }, { status: 404 });
     }
-
-    console.log('✅ Found product:', product.name, product.id);
 
     // ✅ Get stock info
     const stockResult = await sql`
@@ -155,7 +142,6 @@ export async function GET(request: NextRequest) {
     } catch (_) {}
 
     const duration = Date.now() - startTime;
-    console.log('✅ Barcode scan success in', duration, 'ms');
     
     return NextResponse.json({
       success: true,
@@ -169,8 +155,6 @@ export async function GET(request: NextRequest) {
 
   } catch (error: any) {
     const duration = Date.now() - startTime;
-    console.error('❌ Barcode scan error:', error.message);
-    console.error('❌ Stack:', error.stack);
     
     return NextResponse.json({
       success: false,
@@ -264,7 +248,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('❌ POST Barcode error:', error.message);
     return NextResponse.json({
       success: false,
       error: error.message || 'Internal server error',

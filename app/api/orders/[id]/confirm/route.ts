@@ -76,10 +76,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       
       if (client) {
         // Send notification (simplified)
-        console.log('Order confirmed notification sent to client');
       }
     } catch (error) {
-      console.error('Failed to send client notification:', error);
+      // Notification failure handled silently
     }
 
     return NextResponse.json({

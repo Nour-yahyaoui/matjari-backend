@@ -11,8 +11,6 @@ export async function GET(
     const params = await context.params;
     const orderId = params.id;
     
-    console.log('📝 GET /orders/[id]/price - Order ID:', orderId);
-    
     if (!orderId) {
       return NextResponse.json({ 
         success: false, 
@@ -130,8 +128,6 @@ export async function PUT(
     const params = await context.params;
     const orderId = params.id;
     
-    console.log('📝 PUT /orders/[id]/price - Order ID:', orderId);
-    
     if (!orderId) {
       return NextResponse.json({ 
         success: false, 
@@ -236,8 +232,6 @@ export async function PUT(
           is_price_manually_set = true
         WHERE id = ${item.id} AND order_id = ${orderId}
       `;
-
-      console.log(`✅ Updated item ${item.id}: ${orderItem.quantity} × ${item.unit_price} = ${totalPrice}`);
     }
 
     // Add delivery fee
@@ -267,8 +261,6 @@ export async function PUT(
     const updatedItems = await sql`
       SELECT * FROM order_items WHERE order_id = ${orderId}
     `;
-
-    console.log(`✅ Order ${orderId} price set successfully: ${totalAmount} TND`);
 
     return NextResponse.json({
       success: true,

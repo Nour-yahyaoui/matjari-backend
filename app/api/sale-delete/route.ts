@@ -58,8 +58,6 @@ export async function DELETE(request: NextRequest) {
           updated_at = NOW()
         WHERE id = ${debt.id}
       `;
-
-      console.log(`✅ Debt ${debt.id} kept, sale reference removed`);
     }
 
     // ✅ Return items to stock

@@ -24,11 +24,11 @@ export const getRedis = (): Redis | null => {
     });
 
     redis.on('error', (error) => {
-      console.error('Redis connection error:', error.message);
+      // Silent error handling - fallback to memory cache
     });
 
     redis.on('connect', () => {
-      console.log('✅ Redis connected');
+      // Redis connection established
     });
   }
   return redis;

@@ -13,8 +13,6 @@ export async function POST(
   try {
     const { id: newStoreId } = await params;
 
-    console.log('🔄 Switch store request for ID:', newStoreId);
-
     const auth = await verifyAuth(request);
     if (!auth.success) {
       return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });

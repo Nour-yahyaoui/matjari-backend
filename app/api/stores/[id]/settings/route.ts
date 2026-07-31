@@ -26,8 +26,6 @@ export async function GET(
   try {
     const { id: storeId } = await params;
 
-    console.log('📋 Get settings for store:', storeId);
-
     const auth = await verifyAuth(request);
     if (!auth.success) {
       return NextResponse.json({
@@ -64,7 +62,6 @@ export async function GET(
       const ownership = getFirstRow(ownershipResult);
 
       if (!ownership) {
-        console.log('❌ User not authorized for store:', storeId);
         return NextResponse.json({
           success: false,
           error: 'غير مصرح بالوصول إلى هذا المتجر'
@@ -102,7 +99,6 @@ export async function GET(
     });
 
   } catch (error: any) {
-    console.error('Get store settings error:', error.message);
     return NextResponse.json({
       success: false,
       error: error.message || 'حدث خطأ في تحميل الإعدادات'
@@ -119,8 +115,6 @@ export async function PUT(
 ) {
   try {
     const { id: storeId } = await params;
-
-    console.log('📝 Update settings for store:', storeId);
 
     const auth = await verifyAuth(request);
     if (!auth.success) {
@@ -158,7 +152,6 @@ export async function PUT(
       const ownership = getFirstRow(ownershipResult);
 
       if (!ownership) {
-        console.log('❌ User not authorized for store:', storeId);
         return NextResponse.json({
           success: false,
           error: 'غير مصرح بالوصول إلى هذا المتجر'
@@ -167,7 +160,6 @@ export async function PUT(
     }
 
     const body = await request.json();
-    console.log('📦 Settings payload:', body);
 
     const result = StoreSettingsSchema.safeParse(body);
 
