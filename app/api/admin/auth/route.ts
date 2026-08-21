@@ -10,8 +10,8 @@ export async function POST(request: NextRequest) {
   try {
     const { phone, password } = await request.json();
 
-    const adminPhone = process.env.ADMIN_PHONE || '+21625739896';
-    const adminPassword = process.env.ADMIN_PASSWORD || 'fac@axios';
+    const adminPhone = process.env.ADMIN_PHONE;
+    const adminPassword = process.env.ADMIN_PASSWORD;
 
     if (phone === adminPhone && password === adminPassword) {
       // Generate admin token
