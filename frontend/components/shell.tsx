@@ -555,6 +555,7 @@ function usePermissionsBootstrap() {
 /* ------------------------------------------------------------------ shell */
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const [drawer, setDrawer] = useState(false);
   const pathname = usePathname();
   usePermissionsBootstrap();
@@ -566,6 +567,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app">
+      {/* Bismillah banner — top of every authenticated page */}
+      <div style={{ background: "var(--surface)", borderBottom: "var(--border)", padding: "8px 0" }}>
+        <div className="bismillah" style={{ padding: "4px 16px", fontSize: "18px" }}>{t("bismillah")}</div>
+        <div className="bismillah-sub" style={{ padding: "0 16px 4px", fontSize: "12px" }}>{t("tawakkul")}</div>
+      </div>
+
       <Topbar onOpenDrawer={() => setDrawer(true)} />
       <ModeBanner />
         <SlowConnectionBanner />
@@ -577,6 +584,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
+
+      {/* Powered by footer */}
+      <div className="powered-by">powered by nour-yahyaoui</div>
+
       <QuickActions />
       <BottomNav onOpenDrawer={() => setDrawer(true)} />
       <Drawer open={drawer} onClose={() => setDrawer(false)} />

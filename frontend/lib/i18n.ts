@@ -9,6 +9,8 @@ const dict = {
   ar: {
     appName: "متجري",
     appTagline: "إدارة متجرك بالكامل",
+    bismillah: "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ",
+    tawakkul: "وَتَوَكَّلْنَا عَلَى اللَّهِ",
     // nav
     nav_main: "الرئيسية",
     nav_sales_group: "المبيعات",
@@ -300,6 +302,8 @@ const dict = {
   en: {
     appName: "Matjari",
     appTagline: "Run your whole store",
+    bismillah: "In the name of Allah, the Most Gracious, the Most Merciful",
+    tawakkul: "And we have put our trust in Allah",
     nav_main: "Home",
     nav_sales_group: "Sales",
     nav_stock_group: "Inventory",

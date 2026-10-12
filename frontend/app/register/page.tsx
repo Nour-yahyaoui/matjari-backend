@@ -77,7 +77,13 @@ export default function RegisterPage() {
 
   return (
     <div className="auth">
-      <aside className="auth-aside stack-lg">
+      {/* Bismillah — top of page */}
+      <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 50, background: "var(--surface)", borderBottom: "var(--border)" }}>
+        <div className="bismillah">{t("bismillah")}</div>
+        <div className="bismillah-sub">{t("tawakkul")}</div>
+      </div>
+
+      <aside className="auth-aside stack-lg" style={{ marginTop: "80px" }}>
         <div className="brand">
           <span className="brand-mark" style={{ width: 40, height: 40 }}>
             <Icon name="store" size={20} />
@@ -163,6 +169,11 @@ export default function RegisterPage() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Powered by footer */}
+      <div className="powered-by" style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "var(--surface)", borderTop: "var(--border)", padding: "8px 0" }}>
+        powered by nour-yahyaoui
       </div>
     </div>
   );
