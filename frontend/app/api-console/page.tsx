@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell, RequireAuth } from "@/components/shell";
 import { Icon } from "@/components/icons";
 import {
@@ -146,6 +146,11 @@ export default function ApiConsolePage() {
     }
   };
 
+  // The curl shown to the user must hit THIS deployment (the same-origin proxy),
+  // not a hardcoded localhost. Read it after mount so SSR/hydration match.
+  const [origin, setOrigin] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
+
   const curl = useMemo(() => {
     const token = useAdminToken ? authStore.adminToken() : authStore.token();
     const query = (() => {
@@ -161,14 +166,14 @@ export default function ApiConsolePage() {
     })();
     const hasBody = bodyText.trim() && !["GET", "DELETE"].includes(selected.method);
     return [
-      `curl -X ${selected.method} "http://localhost:3001/api${resolvedPath}${query}" \\`,
+      `curl -X ${selected.method} "${origin}/api${resolvedPath}${query}" \\`,
       `  -H "Authorization: Bearer ${token ? `${token.slice(0, 12)}…` : "<token>"}" \\`,
       `  -H "Content-Type: application/json"`,
       hasBody ? `  -d '${bodyText.replace(/\s+/g, " ").trim()}'` : "",
     ]
       .filter(Boolean)
       .join("\n");
-  }, [selected, resolvedPath, queryText, bodyText, useAdminToken]);
+  }, [selected, resolvedPath, queryText, bodyText, useAdminToken, origin]);
 
   return (
     <RequireAuth>

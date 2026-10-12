@@ -560,7 +560,8 @@ export function ErrorState({
       </p>
       {network && (
         <p className="tiny faint" style={{ maxWidth: 460 }}>
-          تأكد أن الباك-إند يعمل على المنفذ 3001، أو اضبط <span className="mono">BACKEND_URL</span>.
+          تأكّد من عنوان الباك-إند: المنفذ <span className="mono">3001</span> في التشغيل المحلي، أو اضبط{" "}
+          <span className="mono">BACKEND_URL</span> للإشارة إلى عنوان آخر.
         </p>
       )}
       <div className="row-wrap center">

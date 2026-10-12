@@ -21,6 +21,25 @@ const nextConfig: NextConfig = {
   // Accept requests coming from the sandbox/preview hosts while running `next dev`.
   allowedDevOrigins: ["*.e2b.app", "*.e2b.dev", "*.vercel.app"],
 
+  async headers() {
+    return [
+      {
+        // Security headers. Note: no X-Frame-Options / frame-ancestors on
+        // purpose — the app is meant to be embeddable in previews.
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+      {
+        // The Arabic subsets are content-hashed by name and never change.
+        source: "/fonts/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
+  },
+
   experimental: {
     // keep server actions lean; this app uses plain fetch to the proxy
   },
