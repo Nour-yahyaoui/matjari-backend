@@ -249,6 +249,12 @@ function Topbar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
 
   return (
     <header className="topbar">
+      {/* Bismillah — inline in header */}
+      <div className="bismillah-inline">
+        <span>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</span>
+        <span className="bismillah-inline-sub">وَتَوَكَّلْنَا عَلَى اللَّهِ</span>
+      </div>
+
       <Link href="/dashboard" className="brand">
         <span className="brand-mark">
           <Icon name="store" size={22} />
@@ -567,15 +573,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app">
-      {/* Bismillah banner — top of every authenticated page */}
-      <div style={{ background: "var(--surface)", borderBottom: "var(--border)" }}>
-        <div className="bismillah">{t("bismillah")}</div>
-        <div className="bismillah-sub">{t("tawakkul")}</div>
-      </div>
-
       <Topbar onOpenDrawer={() => setDrawer(true)} />
       <ModeBanner />
-        <SlowConnectionBanner />
+      <SlowConnectionBanner />
       <div className="shell-body">
         <Sidebar onOpenMore={() => setDrawer(true)} />
         <main className="main">
@@ -584,10 +584,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
-
-      {/* Powered by footer */}
-      <div className="powered-by">powered by nour-yahyaoui</div>
-
       <QuickActions />
       <BottomNav onOpenDrawer={() => setDrawer(true)} />
       <Drawer open={drawer} onClose={() => setDrawer(false)} />

@@ -1198,35 +1198,27 @@ table.table tbody tr:last-child td { border-bottom: 0; }
    22. ARABIC-SAFE TYPE
    -------------------------------------------------------------------------- */
 
-/* Bismillah — elegant, prominent, centered */
-.bismillah {
+/* Bismillah — inline in topbar header */
+.bismillah-inline {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
   text-align: center;
-  font-size: clamp(16px, 3.5vw, 22px);
+  font-family: "Matjari Arabic", Georgia, serif;
+  font-size: clamp(11px, 2.2vw, 14px);
   font-weight: 700;
   color: var(--text);
-  padding: 10px 12px 3px;
-  letter-spacing: 0.01em;
-  line-height: 1.6;
-  font-family: "Matjari Arabic", Georgia, serif;
+  line-height: 1.4;
+  white-space: nowrap;
+  z-index: 2;
 }
-.bismillah-sub {
-  text-align: center;
-  font-size: clamp(11px, 2.5vw, 13px);
+.bismillah-inline-sub {
+  display: block;
+  font-size: clamp(9px, 1.8vw, 11px);
   color: var(--accent);
-  padding-bottom: 8px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-/* Powered-by footer */
-.powered-by {
-  text-align: center;
-  font-size: clamp(9px, 2vw, 11px);
-  color: var(--faint);
-  padding: 8px 12px;
-  letter-spacing: 0.03em;
-  border-top: var(--border);
-  background: var(--surface);
+  margin-top: 1px;
 }
 
 [dir="rtl"] body { line-height: 1.65; }
