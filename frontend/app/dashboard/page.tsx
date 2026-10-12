@@ -75,10 +75,6 @@ export default function DashboardPage() {
           icon="gauge"
           actions={
             <>
-              <Badge tone="cyan" icon="sparkles">
-                {planLabel(planType ?? stats.data?.planType)}
-                {days !== null && ` · ${days > 0 ? `${days} ${t("daysLeft")}` : t("expired")}`}
-              </Badge>
               <Button variant="ghost" icon="refresh" loading={stats.refreshing} onClick={stats.reload}>
                 {t("refresh")}
               </Button>
