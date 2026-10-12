@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Alert, Badge, Button, Field, Input, Segmented, Textarea } from "@/components/ui";
+import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { useSession, useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -11,19 +11,15 @@ import { apiError, request } from "@/lib/api";
 import { isValidTunisianPhone, normalizePhone } from "@/lib/format";
 import type { UserType } from "@/lib/types";
 
-type Kind = "store" | "client";
-
 export default function RegisterPage() {
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const { login } = useSession();
 
-  const [kind, setKind] = useState<Kind>("store");
   const [form, setForm] = useState({
     store_name: "",
     owner_name: "",
-    full_name: "",
     phone: "+216",
     password: "",
     email: "",
@@ -39,48 +35,37 @@ export default function RegisterPage() {
     setError(null);
     const phone = normalizePhone(form.phone);
 
-    if (!isValidTunisianPhone(phone)) return setError("صيغة الهاتف: +216XXXXXXXX");
-    if (form.password.length < 6) return setError("كلمة المرور 6 أحرف على الأقل");
-    if (kind === "store" && (!form.store_name || !form.owner_name)) return setError("اسم المتجر واسم المالك مطلوبان");
-    if (kind === "client" && !form.full_name) return setError("الاسم الكامل مطلوب");
+    if (!isValidTunisianPhone(phone)) return setError(t("phoneFormat"));
+    if (form.password.length < 6) return setError(t("passwordRequired"));
+    if (!form.store_name || !form.owner_name) return setError(t("storeOwnerRequired"));
 
     setBusy(true);
     try {
-      const path = kind === "store" ? "/auth/manager/register" : "/auth/client/register";
-      const body =
-        kind === "store"
-          ? {
-              store_name: form.store_name,
-              owner_name: form.owner_name,
-              phone,
-              password: form.password,
-              email: form.email || undefined,
-              address: form.address || undefined,
-            }
-          : {
-              full_name: form.full_name,
-              phone,
-              password: form.password,
-              email: form.email || undefined,
-              address: form.address || undefined,
-            };
+      const body = {
+        store_name: form.store_name,
+        owner_name: form.owner_name,
+        phone,
+        password: form.password,
+        email: form.email || undefined,
+        address: form.address || undefined,
+      };
 
-      const data = await request<any>(path, { method: "POST", body, auth: "none" });
+      const data = await request<any>("/auth/manager/register", { method: "POST", body, auth: "none" });
       if (data.token) {
         login({
           token: data.token,
           user: {
             id: data.user?.id ?? "me",
-            fullName: data.user?.full_name ?? form.owner_name ?? form.full_name,
+            fullName: data.user?.full_name ?? form.owner_name,
             phone,
-            userType: (kind === "store" ? "manager" : "client") as UserType,
+            userType: "manager" as UserType,
             storeName: data.store?.name ?? form.store_name,
           },
         });
-        toast.success(data.message ?? "تم إنشاء الحساب");
+        toast.success(data.message ?? t("accountCreated"));
         router.replace("/dashboard");
       } else {
-        toast.success(data.message ?? "تم إنشاء الحساب، يمكنك تسجيل الدخول");
+        toast.success(data.message ?? t("accountCreatedLogin"));
         router.replace("/login");
       }
     } catch (err) {
@@ -94,27 +79,25 @@ export default function RegisterPage() {
     <div className="auth">
       <aside className="auth-aside stack-lg">
         <div className="brand">
-          <span className="brand-mark" style={{ width: 54, height: 54, borderRadius: 16 }}>
-            <Icon name="store" size={28} />
+          <span className="brand-mark" style={{ width: 40, height: 40 }}>
+            <Icon name="store" size={20} />
           </span>
           <div>
-            <div className="brand-name" style={{ fontSize: "var(--fs-xl)" }}>
+            <div className="brand-name" style={{ fontSize: "var(--fs-lg)" }}>
               {t("appName")}
             </div>
             <div className="brand-sub">{t("appTagline")}</div>
           </div>
         </div>
-        <h1 className="hero">
-          14 يوماً <span className="grad-text">مجاناً</span>
-        </h1>
-        <p className="lead" style={{ maxWidth: 460 }}>
-          أنشئ متجرك في دقيقة: نقطة بيع، مخزون، طلبات، ديون وتقارير — كل شيء جاهز للعمل من الهاتف.
+        <h1 className="hero">{t("registerHero")}</h1>
+        <p className="lead" style={{ maxWidth: 440 }}>
+          {t("registerHeroSub")}
         </p>
         <div className="stack-sm">
-          {["بدون بطاقة بنكية", "دعم كامل للعربية", "يعمل على الهاتف والحاسوب"].map((line) => (
+          {[t("noCardNeeded"), t("fullArabicSupport"), t("phoneAndDesktop")].map((line) => (
             <div className="row gap-3" key={line}>
-              <span className="stat-ico" style={{ width: 30, height: 30, borderRadius: 10 }}>
-                <Icon name="check" size={16} strokeWidth={3} />
+              <span className="stat-ico" style={{ width: 28, height: 28 }}>
+                <Icon name="check" size={14} strokeWidth={3} />
               </span>
               <span className="small bold">{line}</span>
             </div>
@@ -127,44 +110,19 @@ export default function RegisterPage() {
           <div className="row-between mb-5">
             <div>
               <h2 style={{ fontSize: "var(--fs-xl)" }}>{t("createAccount")}</h2>
-              <p className="small muted mt-1">
-                {kind === "store" ? "أنشئ متجرك وابدأ البيع" : "أنشئ حساب عميل للطلب من المتاجر"}
-              </p>
+              <p className="small muted mt-1">{t("registerSubtitle")}</p>
             </div>
-            <Badge tone="neon" icon="sparkles">
-              14 {t("days")}
-            </Badge>
           </div>
 
-          <Segmented<Kind>
-            value={kind}
-            onChange={(value) => {
-              setKind(value);
-              setError(null);
-            }}
-            options={[
-              { value: "store", label: t("newStore"), icon: "store" },
-              { value: "client", label: t("client"), icon: "heart" },
-            ]}
-          />
-
           <div className="stack mt-5">
-            {kind === "store" ? (
-              <>
-                <Field label={t("storeName")} required>
-                  <Input className="input-lg" value={form.store_name} onChange={update("store_name")} placeholder="متجر النور" />
-                </Field>
-                <Field label={t("ownerName")} required>
-                  <Input className="input-lg" value={form.owner_name} onChange={update("owner_name")} placeholder="نور اليحياوي" />
-                </Field>
-              </>
-            ) : (
-              <Field label={t("fullName")} required>
-                <Input className="input-lg" value={form.full_name} onChange={update("full_name")} placeholder="محمد الجريء" />
-              </Field>
-            )}
+            <Field label={t("storeName")} required>
+              <Input className="input-lg" value={form.store_name} onChange={update("store_name")} placeholder="متجر النور" />
+            </Field>
+            <Field label={t("ownerName")} required>
+              <Input className="input-lg" value={form.owner_name} onChange={update("owner_name")} placeholder="نور اليحياوي" />
+            </Field>
 
-            <Field label={t("phone")} hint="صيغة تونسية: +216XXXXXXXX" required>
+            <Field label={t("phone")} hint={t("phoneHint")} required>
               <Input
                 className="input-lg"
                 value={form.phone}
@@ -175,7 +133,7 @@ export default function RegisterPage() {
               />
             </Field>
 
-            <Field label={t("password")} required hint="6 أحرف على الأقل">
+            <Field label={t("password")} required hint={t("passwordHint")}>
               <Input className="input-lg" type="password" value={form.password} onChange={update("password")} placeholder="••••••" />
             </Field>
 
@@ -189,8 +147,8 @@ export default function RegisterPage() {
 
             {error && <Alert kind="error" title={error} />}
 
-            <Button variant="primary" size="lg" block loading={busy} onClick={submit} icon="sparkles">
-              {kind === "store" ? t("newStore") : t("createAccount")}
+            <Button variant="primary" size="lg" block loading={busy} onClick={submit}>
+              {busy ? t("creating") : t("createStore")}
             </Button>
 
             <div className="divider" />

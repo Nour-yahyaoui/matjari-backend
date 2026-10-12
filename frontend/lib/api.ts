@@ -105,7 +105,13 @@ export async function request<T = any>(path: string, opts: RequestOptions = {}):
 
   const run = async (): Promise<T> => {
     // ── demo mode ─────────────────────────────────────────────────────────
-    if (authStore.mode() === "demo") {
+    // Compile-time gated: in production NEXT_PUBLIC_DEMO is not set, so this
+    // branch is never entered. Developers can opt in with NEXT_PUBLIC_DEMO=true.
+    const demoEnabled =
+      typeof process !== "undefined" &&
+      typeof process.env !== "undefined" &&
+      process.env.NEXT_PUBLIC_DEMO === "true";
+    if (demoEnabled && authStore.mode() === "demo") {
       await sleep(140 + Math.random() * 220); // feel like a real request
       const { status, body: payload } = await mockRequest({
         path,

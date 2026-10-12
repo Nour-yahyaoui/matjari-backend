@@ -46,7 +46,6 @@ export const NAV: NavGroup[] = [
     titleKey: "nav_manage",
     items: [
       { href: "/employees", labelKey: "employees", icon: "users", roles: ["manager"], permission: "canManageEmployees" },
-      { href: "/clients", labelKey: "clients", icon: "heart", roles: ["manager"], permission: "canViewClients" },
       { href: "/financials", labelKey: "financials", icon: "chart", roles: ["manager"], permission: "canViewFinancials" },
       { href: "/stores", labelKey: "stores", icon: "store", roles: ["manager"] },
     ],
@@ -54,9 +53,9 @@ export const NAV: NavGroup[] = [
   {
     titleKey: "nav_system",
     items: [
-      { href: "/settings", labelKey: "settings", icon: "cog", roles: ["manager", "employee", "client"] },
-      { href: "/api-console", labelKey: "apiConsole", icon: "terminal", roles: ["manager", "employee", "client"] },
-      { href: "/admin", labelKey: "admin", icon: "shield", roles: ["manager", "employee", "client"] },
+      { href: "/settings", labelKey: "settings", icon: "cog", roles: ["manager", "employee"] },
+      { href: "/api-console", labelKey: "apiConsole", icon: "terminal", roles: ["manager", "employee"] },
+      { href: "/admin", labelKey: "admin", icon: "shield", roles: ["manager", "employee"] },
     ],
   },
 ];

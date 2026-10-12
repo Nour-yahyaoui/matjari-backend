@@ -3,21 +3,23 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Alert, Badge, Button, Field, Input, Segmented } from "@/components/ui";
+import { Alert, Button, Field, Input, Segmented } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { useSession, useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
-import { apiError, authStore, request } from "@/lib/api";
+import { apiError, request } from "@/lib/api";
 import { isValidTunisianPhone, normalizePhone } from "@/lib/format";
 import type { UserType } from "@/lib/types";
 
-type LoginType = "manager" | "employee" | "client";
+// Only staff log in. Clients do not have app access — orders are created by
+// the manager or employees on the counter.
+type LoginType = "manager" | "employee";
 
 export default function LoginPage() {
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
-  const { login, setMode, mode } = useSession();
+  const { login } = useSession();
 
   const [type, setType] = useState<LoginType>("manager");
   const [phone, setPhone] = useState("+216");
@@ -26,27 +28,20 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = async (override?: { type?: LoginType; demo?: boolean }) => {
+  const submit = async (override?: { type?: LoginType }) => {
     const loginType = override?.type ?? type;
     setError(null);
     setBusy(true);
 
     try {
-      const isDemo = override?.demo ?? mode === "demo";
-      if (override?.demo) setMode("demo");
-
       const body =
         loginType === "employee"
-          ? { login_type: loginType, phone: phone.trim(), access_code: isDemo ? "123456" : accessCode }
+          ? { login_type: loginType, phone: phone.trim(), access_code: accessCode }
           : {
               login_type: loginType,
-              phone: isDemo && phone.trim().length < 6 ? "+21620123456" : phone.trim(),
-              password: isDemo ? "demo123" : password,
+              phone: phone.trim(),
+              password,
             };
-
-      if (isDemo) {
-        authStore.setMode("demo");
-      }
 
       const data = await request<any>("/auth/login", { method: "POST", body, auth: "none" });
       const user = data.user ?? {};
@@ -64,6 +59,8 @@ export default function LoginPage() {
       toast.success(t("welcomeBack"));
       router.replace("/dashboard");
     } catch (err) {
+      // On 403 (bad password) or 503 (backend unreachable) we show the error.
+      // We NEVER silently fall back to a demo account — this is a production tool.
       setError(apiError(err));
     } finally {
       setBusy(false);
@@ -72,16 +69,16 @@ export default function LoginPage() {
 
   const validate = () => {
     if (!isValidTunisianPhone(phone.trim())) {
-      setError("صيغة الهاتف: +216XXXXXXXX");
+      setError(t("phoneFormat"));
       return;
     }
     if (type === "employee") {
       if (!/^\d{6}$/.test(accessCode)) {
-        setError("رمز الدخول 6 أرقام");
+        setError(t("accessCodeRequired"));
         return;
       }
     } else if (password.length < 6) {
-      setError("كلمة المرور 6 أحرف على الأقل");
+      setError(t("passwordRequired"));
       return;
     }
     submit();
@@ -92,11 +89,11 @@ export default function LoginPage() {
       {/* marketing aside — desktop only */}
       <aside className="auth-aside stack-lg">
         <div className="brand">
-          <span className="brand-mark" style={{ width: 54, height: 54, borderRadius: 16 }}>
-            <Icon name="store" size={28} />
+          <span className="brand-mark" style={{ width: 40, height: 40 }}>
+            <Icon name="store" size={20} />
           </span>
           <div>
-            <div className="brand-name" style={{ fontSize: "var(--fs-xl)" }}>
+            <div className="brand-name" style={{ fontSize: "var(--fs-lg)" }}>
               {t("appName")}
             </div>
             <div className="brand-sub">{t("appTagline")}</div>
@@ -104,23 +101,22 @@ export default function LoginPage() {
         </div>
 
         <h1 className="hero">
-          كل متجرك، <span className="grad-text">في مكان واحد</span>
+          {t("loginHero")}
         </h1>
-        <p className="lead" style={{ maxWidth: 460 }}>
-          نقطة بيع سريعة، مخزون بالباركود، طلبات العملاء، ديون، رواتب، وتقارير مالية يومية —
-          بلوحة قيادة تعمل على الهاتف والحاسوب.
+        <p className="lead" style={{ maxWidth: 440 }}>
+          {t("loginHeroSub")}
         </p>
 
         <div className="grid grid-2">
           {[
-            { icon: "scan", label: "نقطة بيع بالباركود" },
-            { icon: "box", label: "طلبات وطلبات فرعية" },
-            { icon: "wallet", label: "ديون وتسديدات" },
-            { icon: "chart", label: "تقارير وأرباح" },
+            { icon: "scan", label: t("featurePos") },
+            { icon: "box", label: t("featureOrders") },
+            { icon: "wallet", label: t("featureDebts") },
+            { icon: "chart", label: t("featureReports") },
           ].map((feature) => (
             <div className="panel row gap-3" key={feature.label}>
               <span className="stat-ico">
-                <Icon name={feature.icon as any} size={20} />
+                <Icon name={feature.icon as any} size={18} />
               </span>
               <span className="bold small">{feature.label}</span>
             </div>
@@ -137,7 +133,7 @@ export default function LoginPage() {
               <p className="small muted mt-1">{t("loginSubtitle")}</p>
             </div>
             <span className="brand-mark mobile-only">
-              <Icon name="store" size={20} />
+              <Icon name="store" size={18} />
             </span>
           </div>
 
@@ -150,7 +146,6 @@ export default function LoginPage() {
             options={[
               { value: "manager", label: t("manager"), icon: "shield" },
               { value: "employee", label: t("employee"), icon: "users" },
-              { value: "client", label: t("client"), icon: "heart" },
             ]}
           />
 
@@ -179,7 +174,7 @@ export default function LoginPage() {
                   maxLength={6}
                   placeholder="••••••"
                   dir="ltr"
-                  style={{ textAlign: "start", letterSpacing: "0.4em" }}
+                  style={{ textAlign: "start", letterSpacing: "0.3em" }}
                 />
               </Field>
             ) : (
@@ -213,18 +208,6 @@ export default function LoginPage() {
               </Link>
             </div>
           </div>
-        </div>
-
-        <div className="banner mt-4" style={{ marginTop: "var(--s-4)" }}>
-          <Badge tone="violet" icon="flask">
-            {t("demoMode")}
-          </Badge>
-          <span className="flex-1 small muted">
-            جرّب كل الشاشات ببيانات وهمية — بدون خادم أو قاعدة بيانات.
-          </span>
-          <Button size="sm" variant="primary" icon="sparkles" loading={busy} onClick={() => submit({ demo: true })}>
-            تجربة سريعة
-          </Button>
         </div>
       </div>
     </div>

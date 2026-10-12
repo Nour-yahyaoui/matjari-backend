@@ -31,7 +31,6 @@ import { useI18n } from "@/lib/i18n";
 import type { Order } from "@/lib/types";
 
 type StatusFilter = "all" | "pending" | "confirmed" | "preparing" | "delivered" | "cancelled";
-type OrderKind = "client" | "flat";
 
 export default function OrdersPage() {
   const { t } = useI18n();
@@ -56,7 +55,6 @@ export default function OrdersPage() {
     customer_phone: "+216",
     customer_address: "",
     notes: "",
-    order_type: "client" as OrderKind,
     items: [{ product_name: "", quantity: "1" }],
   });
   const [busy, setBusy] = useState(false);
@@ -174,12 +172,9 @@ export default function OrdersPage() {
         items,
         notes: form.notes.trim() || undefined,
       };
-      if (form.order_type === "client") {
-        body.store_id = storeId;
-        await request("/orders", { method: "POST", body });
-      } else {
-        await request("/orders/flat", { method: "POST", body });
-      }
+      // Only staff (manager / employee) can create orders. Always flat orders —
+      // clients do not place orders through the app.
+      await request("/orders/flat", { method: "POST", body });
       toast.success(t("savedOk"));
       setFormOpen(false);
       setForm({
@@ -187,7 +182,6 @@ export default function OrdersPage() {
         customer_phone: "+216",
         customer_address: "",
         notes: "",
-        order_type: "client",
         items: [{ product_name: "", quantity: "1" }],
       });
       list.reload();
@@ -470,19 +464,7 @@ export default function OrdersPage() {
           }
         >
           <div className="stack">
-            <Segmented<OrderKind>
-              value={form.order_type}
-              onChange={(value) => setForm((current) => ({ ...current, order_type: value }))}
-              options={[
-                { value: "client", label: t("clientOrder"), icon: "heart" },
-                { value: "flat", label: t("flatOrder"), icon: "box" },
-              ]}
-            />
-            <p className="tiny faint">
-              {form.order_type === "client"
-                ? "طلب عميل مرتبط بالمتجر الحالي (يتطلّب store_id)."
-                : "طلب مباشر سريع بدون ربط المتجر."}
-            </p>
+            <p className="tiny faint">{t("flatOrderHint")}</p>
 
             <div className="grid grid-2">
               <Field label={t("customerName")} required>
