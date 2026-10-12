@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
           p.barcode,
           p.category,
           p.image_url,
-          similarity(p.name, ${q}) as similarity_score,
+          1.0 as similarity_score,
           COALESCE(
             (SELECT SUM(sb.current_quantity) 
              FROM stock_batches sb 
@@ -48,8 +48,8 @@ export async function GET(request: NextRequest) {
         FROM products p
         WHERE p.store_id = ${storeId}
           AND p.is_archived = false
-          AND similarity(p.name, ${q}) > 0.2
-        ORDER BY similarity_score DESC
+          AND p.name ILIKE ${`%${q}%`}
+        ORDER BY p.name
         LIMIT ${limit}
       `;
 
