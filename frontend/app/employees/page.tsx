@@ -186,7 +186,7 @@ export default function EmployeesPage() {
       header: t("status"),
       align: "center",
       render: (employee) => (
-        <Badge tone={employee.is_active ? "neon" : "red"}>{employee.is_active ? t("active") : t("inactive")}</Badge>
+        <Badge tone={employee.is_active ? "success" : "danger"}>{employee.is_active ? t("active") : t("inactive")}</Badge>
       ),
     },
     {
@@ -217,14 +217,14 @@ export default function EmployeesPage() {
         />
 
         <div className="stat-grid mb-5">
-          <StatCard label={t("employees")} value={num(total)} icon="users" tone="cyan" />
-          <StatCard label={t("active")} value={num(employees.filter((e) => e.is_active).length)} icon="check" tone="neon" />
-          <StatCard label={t("inactive")} value={num(employees.filter((e) => !e.is_active).length)} icon="power" tone="red" />
+          <StatCard label={t("employees")} value={num(total)} icon="users" tone="info" />
+          <StatCard label={t("active")} value={num(employees.filter((e) => e.is_active).length)} icon="check" tone="success" />
+          <StatCard label={t("inactive")} value={num(employees.filter((e) => !e.is_active).length)} icon="power" tone="danger" />
           <StatCard
             label={t("salaries")}
             value={money(employees.filter((e) => e.is_active).reduce((sum, e) => sum + Number(e.daily_salary ?? 0), 0))}
             icon="coins"
-            tone="amber"
+            tone="warning"
             foot="مجموع الرواتب اليومية"
           />
         </div>

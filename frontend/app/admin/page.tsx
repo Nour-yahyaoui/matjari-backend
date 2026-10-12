@@ -159,7 +159,7 @@ export default function AdminPage() {
       key: "plan_type",
       header: t("planInfo"),
       align: "center",
-      render: (row) => <Badge tone={row.plan_type === "premium" ? "neon" : row.plan_type === "trial" ? "amber" : "cyan"}>{planLabel(row.plan_type)}</Badge>,
+      render: (row) => <Badge tone={row.plan_type === "premium" ? "success" : row.plan_type === "trial" ? "warning" : "info"}>{planLabel(row.plan_type)}</Badge>,
     },
     {
       key: "expires_at",
@@ -171,7 +171,7 @@ export default function AdminPage() {
         return (
           <div className="stack-sm" style={{ alignItems: "center" }}>
             <span className="tiny nowrap">{dateShort(row.expires_at)}</span>
-            <Badge tone={expired ? "red" : days !== null && days <= 7 ? "amber" : "neon"}>
+            <Badge tone={expired ? "danger" : days !== null && days <= 7 ? "warning" : "success"}>
               {expired ? t("expired") : `${days} ${t("daysLeft")}`}
             </Badge>
           </div>
@@ -182,7 +182,7 @@ export default function AdminPage() {
       key: "is_active",
       header: t("status"),
       align: "center",
-      render: (row) => <Badge tone={row.is_active ? "neon" : "red"}>{row.is_active ? t("active") : t("inactive")}</Badge>,
+      render: (row) => <Badge tone={row.is_active ? "success" : "danger"}>{row.is_active ? t("active") : t("inactive")}</Badge>,
     },
   ];
 
@@ -252,24 +252,24 @@ export default function AdminPage() {
         />
 
         <div className="stat-grid mb-5">
-          <StatCard label={t("storesList")} value={num(total)} icon="store" tone="neon" />
+          <StatCard label={t("storesList")} value={num(total)} icon="store" tone="success" />
           <StatCard
             label="بريميوم"
             value={num(stores.filter((row) => row.plan_type === "premium").length)}
             icon="sparkles"
-            tone="violet"
+            tone="info"
           />
           <StatCard
             label="تجريبي"
             value={num(stores.filter((row) => row.plan_type === "trial").length)}
             icon="flask"
-            tone="amber"
+            tone="warning"
           />
           <StatCard
             label={t("expired")}
             value={num(stores.filter((row) => (daysUntil(row.expires_at) ?? 1) <= 0).length)}
             icon="alert"
-            tone="red"
+            tone="danger"
           />
         </div>
 
@@ -310,7 +310,7 @@ export default function AdminPage() {
                       <div className="tiny faint mono">{row.store_code ?? "—"}</div>
                     </div>
                   </div>
-                  <Badge tone={expired ? "red" : row.is_active ? "neon" : "amber"}>
+                  <Badge tone={expired ? "danger" : row.is_active ? "success" : "warning"}>
                     {expired ? t("expired") : planLabel(row.plan_type)}
                   </Badge>
                 </div>

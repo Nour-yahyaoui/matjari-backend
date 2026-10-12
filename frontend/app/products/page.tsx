@@ -215,7 +215,7 @@ export default function ProductsPage() {
         const low = (product.current_stock ?? 0) <= (product.min_stock_alert || 5);
         const out = (product.current_stock ?? 0) <= 0;
         return (
-          <Badge tone={out ? "red" : low ? "amber" : "neon"}>
+          <Badge tone={out ? "danger" : low ? "warning" : "success"}>
             {num(product.current_stock ?? 0)} {t("quantity")}
           </Badge>
         );
@@ -249,25 +249,25 @@ export default function ProductsPage() {
         />
 
         <div className="stat-grid mb-5">
-          <StatCard label={t("productsCount")} value={num(total)} icon="tag" tone="neon" />
+          <StatCard label={t("productsCount")} value={num(total)} icon="tag" tone="success" />
           <StatCard
             label={t("lowStock")}
             value={num(products.filter((product) => (product.current_stock ?? 0) <= (product.min_stock_alert || 5)).length)}
             icon="alert"
-            tone="amber"
+            tone="warning"
             foot="منتجات تحت حد التنبيه"
           />
           <StatCard
             label={t("outOfStock")}
             value={num(products.filter((product) => (product.current_stock ?? 0) <= 0).length)}
             icon="wifiOff"
-            tone="red"
+            tone="danger"
           />
           <StatCard
             label={t("stock")}
             value={num(products.reduce((sum, product) => sum + (product.current_stock ?? 0), 0))}
             icon="layers"
-            tone="cyan"
+            tone="info"
             foot="قطعة في المخزون"
           />
         </div>

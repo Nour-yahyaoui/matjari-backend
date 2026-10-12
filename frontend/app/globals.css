@@ -1,6 +1,6 @@
 /* ==========================================================================
-   MATJARI FRONTEND — MODERN 2026 SaaS
-   Clean, minimal, professional. Soft depth, refined typography.
+   MATJARI FRONTEND — MINIMAL 2026
+   Clean black & white. Green for success. Red for alerts. Lightweight.
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -25,40 +25,42 @@
 }
 
 /* --------------------------------------------------------------------------
-   1. TOKENS — MODERN LIGHT
+   1. TOKENS — LIGHT MODE
    -------------------------------------------------------------------------- */
 :root {
   color-scheme: light;
 
-  /* Modern soft background */
-  --bg: #FAFBFC;
-  --surface: #FFFFFF;
-  --surface-2: #F4F6F8;
-  --surface-3: #E9ECEF;
+  /* Background & surfaces */
+  --bg: #FFFFFF;
+  --surface: #FAFAFA;
+  --surface-2: #F5F5F5;
+  --surface-3: #E5E5E5;
 
-  /* Refined text hierarchy */
-  --text: #0F172A;
-  --text-2: #475569;
-  --muted: #64748B;
-  --faint: #94A3B8;
+  /* Text hierarchy */
+  --text: #171717;
+  --text-2: #525252;
+  --muted: #737373;
+  --faint: #A3A3A3;
 
-  /* Subtle borders */
-  --border: 1px solid rgba(15, 23, 42, 0.08);
-  --border-2: 1px solid rgba(15, 23, 42, 0.12);
+  /* Borders */
+  --border: 1px solid #E5E5E5;
+  --border-2: 1px solid #D4D4D4;
 
-  /* Soft, modern shadows with slight color tint */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
-  --shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.06), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -4px rgba(15, 23, 42, 0.04);
-  --shadow-xl: 0 20px 25px -5px rgba(15, 23, 42, 0.10), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+  /* Shadows — minimal */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.08);
+  --shadow-xl: 0 16px 32px rgba(0, 0, 0, 0.10);
 
-  /* Modern accent — teal (like Simple POS) */
-  --accent: #14B8A6;
-  --accent-hover: #0D9488;
-  --accent-light: rgba(20, 184, 166, 0.08);
-  --accent-border: rgba(20, 184, 166, 0.24);
+  /* Accent — minimal blue for interactive */
+  --accent: #171717;
+  --accent-hover: #262626;
+  --accent-light: rgba(23, 23, 23, 0.04);
+  --accent-border: rgba(23, 23, 23, 0.16);
 
-  /* Semantic colors */
+  /* Semantic — green for success, red for alerts */
+  --success: #22C55E;
+  --success-light: rgba(34, 197, 94, 0.08);
   --danger: #EF4444;
   --danger-light: rgba(239, 68, 68, 0.08);
   --warning: #F59E0B;
@@ -66,12 +68,12 @@
   --info: #3B82F6;
   --info-light: rgba(59, 130, 246, 0.08);
 
-  /* Sidebar — dark navy */
-  --sidebar-bg: #1E293B;
-  --sidebar-text: #CBD5E1;
-  --sidebar-active: #334155;
+  /* Sidebar */
+  --sidebar-bg: #171717;
+  --sidebar-text: #D4D4D4;
+  --sidebar-active: #262626;
 
-  /* Modern radii — medium, not sharp, not round */
+  /* Radii */
   --r-xs: 4px;
   --r-sm: 6px;
   --r: 8px;
@@ -90,7 +92,7 @@
   --s-8: 40px;
   --s-9: 48px;
 
-  /* Modern type scale — clean, readable */
+  /* Type scale */
   --fs-xs: 12px;
   --fs-sm: 13px;
   --fs-base: 14px;
@@ -111,6 +113,51 @@
   --sidebar-w: 240px;
   --topbar-h: 64px;
   --bottomnav-h: 64px;
+}
+
+/* --------------------------------------------------------------------------
+   1b. TOKENS — DARK MODE
+   -------------------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --bg: #0A0A0A;
+    --surface: #171717;
+    --surface-2: #262626;
+    --surface-3: #404040;
+
+    --text: #FAFAFA;
+    --text-2: #D4D4D4;
+    --muted: #A3A3A3;
+    --faint: #737373;
+
+    --border: 1px solid #262626;
+    --border-2: 1px solid #404040;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.20);
+    --shadow: 0 2px 4px rgba(0, 0, 0, 0.30);
+    --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.40);
+    --shadow-xl: 0 16px 32px rgba(0, 0, 0, 0.50);
+
+    --accent: #FAFAFA;
+    --accent-hover: #E5E5E5;
+    --accent-light: rgba(250, 250, 250, 0.08);
+    --accent-border: rgba(250, 250, 250, 0.20);
+
+    --success: #22C55E;
+    --success-light: rgba(34, 197, 94, 0.12);
+    --danger: #EF4444;
+    --danger-light: rgba(239, 68, 68, 0.12);
+    --warning: #F59E0B;
+    --warning-light: rgba(245, 158, 11, 0.12);
+    --info: #3B82F6;
+    --info-light: rgba(59, 130, 246, 0.12);
+
+    --sidebar-bg: #0A0A0A;
+    --sidebar-text: #D4D4D4;
+    --sidebar-active: #171717;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -493,11 +540,10 @@ ul, ol { list-style: none; }
   color: var(--text);
 }
 .stat-foot { font-size: var(--fs-xs); color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: auto; }
-.stat[data-tone="cyan"]  .stat-ico { background: var(--info-light); color: var(--info); }
-.stat[data-tone="violet"] .stat-ico { background: var(--accent-light); color: var(--accent); }
-.stat[data-tone="amber"]  .stat-ico { background: var(--warning-light); color: var(--warning); }
-.stat[data-tone="red"]    .stat-ico { background: var(--danger-light); color: var(--danger); }
-.stat[data-tone="magenta"] .stat-ico { background: var(--accent-light); color: var(--accent); }
+.stat[data-tone="success"] .stat-ico { background: var(--success-light); color: var(--success); }
+.stat[data-tone="danger"]  .stat-ico { background: var(--danger-light); color: var(--danger); }
+.stat[data-tone="warning"] .stat-ico { background: var(--warning-light); color: var(--warning); }
+.stat[data-tone="info"]    .stat-ico { background: var(--info-light); color: var(--info); }
 
 /* --------------------------------------------------------------------------
    7. BUTTONS
@@ -695,10 +741,10 @@ ul, ol { list-style: none; }
   border: var(--border);
   white-space: nowrap;
 }
-.badge-neon   { background: var(--accent-light); color: var(--accent); border-color: var(--accent-border); }
-.badge-cyan   { background: var(--info-light); color: var(--info); border-color: rgba(59, 130, 246, 0.24); }
-.badge-violet { background: var(--accent-light); color: var(--accent); border-color: var(--accent-border); }
-.badge-amber  { background: var(--warning-light); color: var(--warning); border-color: rgba(245, 158, 11, 0.24); }
+.badge-success { background: var(--success-light); color: var(--success); border-color: rgba(34, 197, 94, 0.24); }
+.badge-danger  { background: var(--danger-light); color: var(--danger); border-color: rgba(239, 68, 68, 0.24); }
+.badge-warning { background: var(--warning-light); color: var(--warning); border-color: rgba(245, 158, 11, 0.24); }
+.badge-info    { background: var(--info-light); color: var(--info); border-color: rgba(59, 130, 246, 0.24); }
 .badge-red    { background: var(--danger-light); color: var(--danger); border-color: rgba(239, 68, 68, 0.24); }
 .badge-blue   { background: var(--info-light); color: var(--info); border-color: rgba(59, 130, 246, 0.24); }
 .badge-solid  { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -1156,12 +1202,10 @@ table.table tbody tr:last-child td { border-bottom: 0; }
 .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .scroll-x::-webkit-scrollbar { display: none; }
 
-.text-neon { color: var(--accent); }
-.text-cyan { color: var(--info); }
-.text-violet { color: var(--accent); }
-.text-amber { color: var(--warning); }
-.text-red { color: var(--danger); }
-.text-magenta { color: var(--accent); }
+.text-success { color: var(--success); }
+.text-danger { color: var(--danger); }
+.text-warning { color: var(--warning); }
+.text-info { color: var(--info); }
 .uppercase { text-transform: uppercase; letter-spacing: 0.06em; }
 .underline { text-decoration: underline; text-underline-offset: 3px; }
 

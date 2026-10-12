@@ -15,13 +15,13 @@ export interface Point {
 export function BarChart({
   data,
   height = 190,
-  tone = "neon",
+  tone = "success",
   showValues = false,
   formatValue = compact,
 }: {
   data: Point[];
   height?: number;
-  tone?: "neon" | "cyan" | "violet" | "amber";
+  tone?: "success" | "info" | "warning" | "danger";
   showValues?: boolean;
   formatValue?: (value: number) => string;
 }) {
@@ -124,7 +124,7 @@ export function LineChart({
 
         {series.map((s) => (
           <g key={s.name}>
-            {s.tone === "neon" && <path d={toArea(s.points)} fill="url(#areaGrad)" stroke="none" />}
+            {s.tone === "success" && <path d={toArea(s.points)} fill="url(#areaGrad)" stroke="none" />}
             <path
               d={toPath(s.points)}
               fill="none"
@@ -230,7 +230,7 @@ export function Donut({
 }
 
 /** Small inline trend for stat cards. */
-export function Sparkline({ points, tone = "neon", width = 90, height = 30 }: { points: number[]; tone?: string; width?: number; height?: number }) {
+export function Sparkline({ points, tone = "success", width = 90, height = 30 }: { points: number[]; tone?: string; width?: number; height?: number }) {
   if (points.length < 2) return null;
   const max = Math.max(...points, 1);
   const step = width / (points.length - 1);

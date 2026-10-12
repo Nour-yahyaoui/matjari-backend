@@ -217,10 +217,10 @@ export default function PosPage() {
           icon="scan"
           actions={
             <>
-              <Badge tone="neon" icon="cart">
+              <Badge tone="success" icon="cart">
                 {count} {t("quantity")}
               </Badge>
-              <Badge tone="cyan" icon="coins">
+              <Badge tone="info" icon="coins">
                 {money(total)}
               </Badge>
             </>
@@ -288,7 +288,7 @@ export default function PosPage() {
                       </span>
                       <span className="stack-sm" style={{ alignItems: "flex-end" }}>
                         <span className="bold">{money(product.latest_cost_price)}</span>
-                        <Badge tone={product.current_stock > 0 ? "neon" : "red"}>
+                        <Badge tone={product.current_stock > 0 ? "success" : "danger"}>
                           {product.current_stock > 0 ? t("addToCart") : t("outOfStock")}
                         </Badge>
                       </span>
@@ -326,7 +326,7 @@ export default function PosPage() {
                       <div className="list-main">
                         <div className="list-title truncate">{line.name}</div>
                         <div className="list-sub">
-                          {money(line.costPrice)} → <span className="text-neon bold">{money(line.sellingPrice)}</span>
+                          {money(line.costPrice)} → <span className="text-success bold">{money(line.sellingPrice)}</span>
                           {line.stock > 0 && <span className="faint"> · {t("stockLeft")}: {line.stock}</span>}
                         </div>
                         <div className="row gap-2 mt-2">
@@ -370,7 +370,7 @@ export default function PosPage() {
               <div className="bold" style={{ fontSize: "var(--fs-xl)" }}>
                 {money(total)}
               </div>
-              <div className="tiny text-neon">
+              <div className="tiny text-success">
                 {t("profit")}: {money(estimatedProfit)}
               </div>
             </div>

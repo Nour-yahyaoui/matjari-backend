@@ -123,7 +123,7 @@ export default function SettingsPage() {
           {/* account */}
           <Card
             title={t("account")}
-            action={<Badge tone="cyan">{user?.userType === "manager" ? t("manager") : user?.userType === "employee" ? t("employee") : t("client")}</Badge>}
+            action={<Badge tone="info">{user?.userType === "manager" ? t("manager") : user?.userType === "employee" ? t("employee") : t("client")}</Badge>}
           >
             <div className="row gap-3 mb-4">
               <span className="avatar avatar-lg">{user?.fullName?.slice(0, 2) ?? "؟"}</span>
@@ -185,7 +185,7 @@ export default function SettingsPage() {
                 />
                 <div className="panel row-between">
                   <span className="small muted">المظهر الفعّال</span>
-                  <Badge tone="neon" icon={resolved === "dark" ? "moon" : "sun"}>
+                  <Badge tone="success" icon={resolved === "dark" ? "moon" : "sun"}>
                     {resolved === "dark" ? t("dark") : t("light")}
                   </Badge>
                 </div>
@@ -246,7 +246,7 @@ export default function SettingsPage() {
               </Alert>
             ) : (
               <div className="panel">
-                <KV k="الحالة" v={<Badge tone={health?.status === "healthy" ? "neon" : "red"}>{health?.status}</Badge>} />
+                <KV k="الحالة" v={<Badge tone={health?.status === "healthy" ? "success" : "danger"}>{health?.status}</Badge>} />
                 <KV k="قاعدة البيانات" v={health?.checks?.database ? "✅ متصلة" : "❌ غير متصلة"} />
                 <KV k="Redis" v={health?.checks?.redis ? "✅ يعمل" : "⚠️ غير متاح"} />
                 <KV k="البيئة" v={health?.checks?.environment ?? "—"} />
@@ -276,7 +276,7 @@ export default function SettingsPage() {
         </div>
 
         {/* danger */}
-        <Card title={t("dangerZone")} tone="red" className="mt-5">
+        <Card title={t("dangerZone")} tone="danger" className="mt-5">
           <div className="row-between flex-wrap gap-3">
             <div>
               <div className="bold">{t("deleteAccount")}</div>

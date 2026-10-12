@@ -184,7 +184,7 @@ export default function ApiConsolePage() {
           icon="terminal"
           actions={
             <>
-              <Badge tone={mode === "demo" ? "violet" : "neon"} icon={mode === "demo" ? "flask" : "database"}>
+              <Badge tone={mode === "demo" ? "info" : "success"} icon={mode === "demo" ? "flask" : "database"}>
                 {mode === "demo" ? t("demoMode") : t("liveMode")}
               </Badge>
               <Button variant="ghost" icon="flask" onClick={() => setMode(mode === "demo" ? "live" : "demo")}>
@@ -349,10 +349,10 @@ export default function ApiConsolePage() {
               action={
                 result ? (
                   <div className="row gap-2">
-                    <Badge tone={result.ok ? "neon" : result.status === 0 ? "red" : "amber"}>
+                    <Badge tone={result.ok ? "success" : result.status === 0 ? "danger" : "warning"}>
                       {result.status || "network"}
                     </Badge>
-                    <Badge tone="cyan">{result.ms} ms</Badge>
+                    <Badge tone="info">{result.ms} ms</Badge>
                   </div>
                 ) : undefined
               }

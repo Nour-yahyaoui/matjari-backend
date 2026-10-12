@@ -86,7 +86,7 @@ export function Card({
   subtitle?: React.ReactNode;
   action?: React.ReactNode;
   flush?: boolean;
-  tone?: "neon" | "cyan" | "violet" | "amber" | "red";
+  tone?: "success" | "info" | "warning" | "danger";
 }) {
   return (
     <div className={`card ${flush ? "card-flush" : ""} ${className}`} {...rest}>
@@ -117,7 +117,7 @@ export function StatCard({
   label,
   value,
   icon,
-  tone = "neon",
+  tone = "success",
   foot,
   loading,
   onClick,
@@ -125,7 +125,7 @@ export function StatCard({
   label: string;
   value: React.ReactNode;
   icon: IconName;
-  tone?: "neon" | "cyan" | "violet" | "amber" | "red" | "magenta";
+  tone?: "success" | "info" | "warning" | "danger";
   foot?: React.ReactNode;
   loading?: boolean;
   onClick?: () => void;
@@ -351,7 +351,7 @@ export function Badge({
   icon,
 }: {
   children: React.ReactNode;
-  tone?: "default" | "neon" | "cyan" | "violet" | "amber" | "red" | "blue" | "solid";
+  tone?: "default" | "success" | "info" | "warning" | "danger" | "solid";
   icon?: IconName;
 }) {
   return (
@@ -394,7 +394,7 @@ export function Alert({
   );
 }
 
-export function Progress({ value, max = 100, tone }: { value: number; max?: number; tone?: "amber" | "red" }) {
+export function Progress({ value, max = 100, tone }: { value: number; max?: number; tone?: "warning" | "danger" }) {
   const pct = max <= 0 ? 0 : Math.min(100, Math.max(0, (value / max) * 100));
   return (
     <div className="progress" data-tone={tone}>
@@ -907,11 +907,11 @@ export function Toolbar({ children }: { children: React.ReactNode }) {
 
 export function Tone({
   value,
-  tone = "neon",
+  tone = "success",
   children,
 }: {
   value?: React.ReactNode;
-  tone?: "neon" | "cyan" | "violet" | "amber" | "red" | "magenta";
+  tone?: "success" | "info" | "warning" | "danger";
   children?: React.ReactNode;
 }) {
   return (

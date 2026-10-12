@@ -98,13 +98,13 @@ export default function DashboardPage() {
                 <div className="hero num">{money(s.today_revenue ?? 0)}</div>
               )}
               <div className="row-wrap gap-3">
-                <Badge tone="neon" icon="trendUp">
+                <Badge tone="success" icon="trendUp">
                   {t("todayProfit")}: {money(s.today_profit ?? 0)}
                 </Badge>
-                <Badge tone="cyan" icon="receipt">
+                <Badge tone="info" icon="receipt">
                   {t("todaySales")}: {num(s.today_sales ?? 0)}
                 </Badge>
-                <Badge tone="amber" icon="box">
+                <Badge tone="warning" icon="box">
                   {t("pendingOrders")}: {num(s.pending_orders ?? 0)}
                 </Badge>
               </div>
@@ -154,14 +154,14 @@ export default function DashboardPage() {
             </Card>
           ) : (
             <div className="stat-grid">
-              <StatCard label={t("todayRevenue")} value={money(s.today_revenue ?? 0)} icon="coins" tone="neon" foot={`${s.today_sales ?? 0} ${t("todaySales")}`} />
-              <StatCard label={t("todayProfit")} value={money(s.today_profit ?? 0)} icon="trendUp" tone="cyan" foot={`${t("netProfit")}: ${money(s.today_net_profit ?? 0)}`} />
-              <StatCard label={t("pendingOrders")} value={num(s.pending_orders ?? 0)} icon="box" tone="violet" foot="بحاجة للمعالجة" />
-              <StatCard label={t("totalDebts")} value={money(s.total_debts ?? 0)} icon="wallet" tone="amber" foot={`${t("salaries")}: ${money(s.total_salaries ?? 0)}`} />
-              <StatCard label={t("productsCount")} value={num(s.products_count ?? 0)} icon="tag" tone="neon" foot={`${lowStock.length} ${t("lowStock")}`} />
-              <StatCard label={t("employeesCount")} value={num(s.employees_count ?? 0)} icon="users" tone="cyan" foot={t("active")} />
-              <StatCard label={t("clientsCount")} value={num(s.clients_count ?? 0)} icon="heart" tone="magenta" foot={t("clients")} />
-              <StatCard label={t("todayLosses")} value={money(s.today_losses_cost ?? 0)} icon="alert" tone="red" foot={`${num(s.today_losses ?? 0)} حالة تلف`} />
+              <StatCard label={t("todayRevenue")} value={money(s.today_revenue ?? 0)} icon="coins" tone="success" foot={`${s.today_sales ?? 0} ${t("todaySales")}`} />
+              <StatCard label={t("todayProfit")} value={money(s.today_profit ?? 0)} icon="trendUp" tone="info" foot={`${t("netProfit")}: ${money(s.today_net_profit ?? 0)}`} />
+              <StatCard label={t("pendingOrders")} value={num(s.pending_orders ?? 0)} icon="box" tone="info" foot="بحاجة للمعالجة" />
+              <StatCard label={t("totalDebts")} value={money(s.total_debts ?? 0)} icon="wallet" tone="warning" foot={`${t("salaries")}: ${money(s.total_salaries ?? 0)}`} />
+              <StatCard label={t("productsCount")} value={num(s.products_count ?? 0)} icon="tag" tone="success" foot={`${lowStock.length} ${t("lowStock")}`} />
+              <StatCard label={t("employeesCount")} value={num(s.employees_count ?? 0)} icon="users" tone="info" foot={t("active")} />
+              <StatCard label={t("clientsCount")} value={num(s.clients_count ?? 0)} icon="heart" tone="info" foot={t("clients")} />
+              <StatCard label={t("todayLosses")} value={money(s.today_losses_cost ?? 0)} icon="alert" tone="danger" foot={`${num(s.today_losses ?? 0)} حالة تلف`} />
             </div>
           )}
         </section>
@@ -194,8 +194,8 @@ export default function DashboardPage() {
               <div className="stack-lg">
                 <LineChart
                   series={[
-                    { name: t("revenue"), tone: "neon", points: trend.map((point) => point.value) },
-                    { name: t("profit"), tone: "violet", points: trend.map((point) => point.profit) },
+                    { name: t("revenue"), tone: "success", points: trend.map((point) => point.value) },
+                    { name: t("profit"), tone: "info", points: trend.map((point) => point.profit) },
                   ]}
                   formatValue={(value) => compact(value)}
                 />
@@ -207,7 +207,7 @@ export default function DashboardPage() {
                   <BarChart
                     data={trend.map((point) => ({ label: point.label, value: point.count }))}
                     height={110}
-                    tone="cyan"
+                    tone="info"
                     formatValue={(value) => num(value)}
                   />
                 </div>
@@ -282,7 +282,7 @@ export default function DashboardPage() {
                           <Progress
                             value={product.current_stock ?? 0}
                             max={Math.max(threshold * 2, 1)}
-                            tone={out ? "red" : "amber"}
+                            tone={out ? "danger" : "warning"}
                           />
                         </div>
                       </div>
@@ -373,7 +373,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="stack-sm" style={{ alignItems: "flex-end" }}>
                       <span className="bold">{money(sale.total_amount)}</span>
-                      <span className="tiny neon text-neon">+{money(sale.profit)}</span>
+                      <span className="tiny neon text-success">+{money(sale.profit)}</span>
                     </div>
                   </div>
                 ))}
@@ -416,13 +416,13 @@ export default function DashboardPage() {
             >
               <div className="stack">
                 <div className="row-wrap gap-3">
-                  <Badge tone="neon" icon="store">
+                  <Badge tone="success" icon="store">
                     {num(global.data?.total?.stores_count ?? 0)} {t("stores")}
                   </Badge>
-                  <Badge tone="cyan" icon="coins">
+                  <Badge tone="info" icon="coins">
                     {money(global.data?.total?.total_revenue ?? 0)}
                   </Badge>
-                  <Badge tone="amber" icon="wallet">
+                  <Badge tone="warning" icon="wallet">
                     {money(global.data?.total?.total_debts ?? 0)}
                   </Badge>
                 </div>
@@ -431,7 +431,7 @@ export default function DashboardPage() {
                     <div className="panel" key={store.id}>
                       <div className="row-between">
                         <span className="bold truncate">{store.name}</span>
-                        <Badge tone={store.is_active ? "neon" : "red"}>{store.is_active ? t("active") : t("inactive")}</Badge>
+                        <Badge tone={store.is_active ? "success" : "danger"}>{store.is_active ? t("active") : t("inactive")}</Badge>
                       </div>
                       <div className="small muted mt-2 mono">{store.store_code}</div>
                       <div className="row-between mt-3">

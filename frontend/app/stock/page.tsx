@@ -181,7 +181,7 @@ export default function StockPage() {
       key: "current_quantity",
       header: t("stockLeft"),
       align: "center",
-      render: (batch) => <Badge tone={batch.current_quantity > 0 ? "neon" : "amber"}>{num(batch.current_quantity)}</Badge>,
+      render: (batch) => <Badge tone={batch.current_quantity > 0 ? "success" : "warning"}>{num(batch.current_quantity)}</Badge>,
     },
     {
       key: "value",
@@ -209,7 +209,7 @@ export default function StockPage() {
       header: "النوع",
       align: "center",
       render: (movement) => (
-        <Badge tone={movement.movement_type === "in" ? "neon" : movement.movement_type === "damage" ? "red" : "amber"}>
+        <Badge tone={movement.movement_type === "in" ? "success" : movement.movement_type === "damage" ? "danger" : "warning"}>
           {movement.movement_type === "in" ? "إدخال" : movement.movement_type === "damage" ? "تلف" : "إخراج"}
         </Badge>
       ),
@@ -237,7 +237,7 @@ export default function StockPage() {
       header: t("reason"),
       align: "center",
       render: (damage) => (
-        <Badge tone="red">{DAMAGE_REASONS.find((reason) => reason.value === damage.reason)?.label ?? damage.reason}</Badge>
+        <Badge tone="danger">{DAMAGE_REASONS.find((reason) => reason.value === damage.reason)?.label ?? damage.reason}</Badge>
       ),
     },
     {
@@ -279,28 +279,28 @@ export default function StockPage() {
             label="قيمة المخزون"
             value={money(stockValue)}
             icon="coins"
-            tone="neon"
+            tone="success"
             foot="بسعر الشراء"
           />
           <StatCard
             label={t("stock")}
             value={num(batchRows.reduce((sum, batch) => sum + Number(batch.current_quantity ?? 0), 0))}
             icon="layers"
-            tone="cyan"
+            tone="info"
             foot={`${num(batchRows.length)} دفعة`}
           />
           <StatCard
             label={t("damages")}
             value={num(damageRows.length)}
             icon="alert"
-            tone="red"
+            tone="danger"
             foot={money(damageRows.reduce((sum, damage) => sum + Number(damage.quantity ?? 0) * Number(damage.cost_price ?? 0), 0))}
           />
           <StatCard
             label={t("movements")}
             value={num(movementRows.length)}
             icon="refresh"
-            tone="violet"
+            tone="info"
             foot="آخر الحركات"
           />
         </div>

@@ -226,7 +226,7 @@ export default function DebtsPage() {
       ),
     },
     { key: "total_amount", header: t("totalAmount"), align: "end", render: (debt) => money(debt.total_amount) },
-    { key: "paid_amount", header: t("paidAmount"), align: "end", render: (debt) => <span className="text-neon">{money(debt.paid_amount ?? 0)}</span> },
+    { key: "paid_amount", header: t("paidAmount"), align: "end", render: (debt) => <span className="text-success">{money(debt.paid_amount ?? 0)}</span> },
     {
       key: "remaining_balance",
       header: t("remaining"),
@@ -238,7 +238,7 @@ export default function DebtsPage() {
             <Progress
               value={Number(debt.paid_amount ?? 0)}
               max={Math.max(Number(debt.total_amount ?? 1), 1)}
-              tone={debt.status === "overdue" ? "red" : undefined}
+              tone={debt.status === "overdue" ? "danger" : undefined}
             />
           </div>
         </div>
@@ -257,7 +257,7 @@ export default function DebtsPage() {
           <div className="stack-sm" style={{ alignItems: "flex-end" }}>
             <span className="tiny nowrap">{dateShort(debt.due_date)}</span>
             {days !== null && debt.status !== "paid" && (
-              <Badge tone={late ? "red" : days <= 3 ? "amber" : "default"}>
+              <Badge tone={late ? "danger" : days <= 3 ? "warning" : "default"}>
                 {late ? `متأخر ${Math.abs(days)} يوم` : `${days} يوم`}
               </Badge>
             )}
@@ -287,14 +287,14 @@ export default function DebtsPage() {
         />
 
         <div className="stat-grid mb-5">
-          <StatCard label={t("totalAmount")} value={money(summary.total ?? 0)} icon="coins" tone="cyan" />
-          <StatCard label={t("remaining")} value={money(summary.remaining ?? 0)} icon="wallet" tone="amber" />
-          <StatCard label={t("paidAmount")} value={money(summary.paid ?? 0)} icon="check" tone="neon" />
+          <StatCard label={t("totalAmount")} value={money(summary.total ?? 0)} icon="coins" tone="info" />
+          <StatCard label={t("remaining")} value={money(summary.remaining ?? 0)} icon="wallet" tone="warning" />
+          <StatCard label={t("paidAmount")} value={money(summary.paid ?? 0)} icon="check" tone="success" />
           <StatCard
             label={t("overdue")}
             value={num(debts.filter((debt) => debt.status === "overdue").length)}
             icon="alert"
-            tone="red"
+            tone="danger"
             foot="ديون متأخرة"
           />
         </div>
@@ -371,7 +371,7 @@ export default function DebtsPage() {
             <div className="panel">
               <KV k={t("totalAmount")} v={money(payFor?.total_amount ?? 0)} />
               <KV k={t("paidAmount")} v={money(payFor?.paid_amount ?? 0)} />
-              <KV k={t("remaining")} v={<span className="text-amber bold">{money(payFor?.remaining_balance ?? 0)}</span>} />
+              <KV k={t("remaining")} v={<span className="text-warning bold">{money(payFor?.remaining_balance ?? 0)}</span>} />
             </div>
 
             <Field label={t("amount")} required hint={`الحد الأقصى: ${money(payFor?.remaining_balance ?? 0)}`}>
@@ -500,7 +500,7 @@ export default function DebtsPage() {
               <KV k={t("customerPhone")} v={<span className="mono" dir="ltr">{detail?.debt?.customer_phone ?? "—"}</span>} />
               <KV k={t("totalAmount")} v={money(detail?.debt?.total_amount ?? 0)} />
               <KV k={t("paidAmount")} v={money(detail?.debt?.paid_amount ?? 0)} />
-              <KV k={t("remaining")} v={<span className="bold text-amber">{money(detail?.debt?.remaining_balance ?? 0)}</span>} />
+              <KV k={t("remaining")} v={<span className="bold text-warning">{money(detail?.debt?.remaining_balance ?? 0)}</span>} />
               <KV k={t("dueDate")} v={detail?.debt?.due_date ? dateShort(detail.debt.due_date) : "—"} />
               <KV k={t("notes")} v={detail?.debt?.notes ?? "—"} />
             </div>

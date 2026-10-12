@@ -211,7 +211,7 @@ export default function OrdersPage() {
       render: (order) => (
         <div className="stack-sm">
           <span className="mono small">{order.order_number ?? order.id.slice(0, 8)}</span>
-          <Badge tone={order.order_type === "sub" ? "violet" : order.order_type === "flat" ? "cyan" : "default"}>
+          <Badge tone={order.order_type === "sub" ? "info" : order.order_type === "flat" ? "info" : "default"}>
             {order.order_type === "sub" ? t("subOrder") : order.order_type === "flat" ? t("flatOrder") : t("clientOrder")}
           </Badge>
         </div>
@@ -248,24 +248,24 @@ export default function OrdersPage() {
         />
 
         <div className="stat-grid mb-5">
-          <StatCard label={t("orders")} value={num(total)} icon="box" tone="violet" />
+          <StatCard label={t("orders")} value={num(total)} icon="box" tone="info" />
           <StatCard
             label={t("pendingOrders")}
             value={num(orders.filter((order) => ["pending", "confirmed", "preparing"].includes(order.status)).length)}
             icon="clock"
-            tone="amber"
+            tone="warning"
           />
           <StatCard
             label="تم التسليم"
             value={num(orders.filter((order) => order.status === "delivered").length)}
             icon="check"
-            tone="neon"
+            tone="success"
           />
           <StatCard
             label={t("revenue")}
             value={money(orders.reduce((sum, order) => sum + Number(order.total_amount ?? 0), 0))}
             icon="coins"
-            tone="cyan"
+            tone="info"
             foot="قيمة الطلبات المعروضة"
           />
         </div>
@@ -332,7 +332,7 @@ export default function OrdersPage() {
           subtitle={
             <span className="row gap-2 flex-wrap">
               <StatusBadge status={detail?.status ?? "pending"} />
-              <Badge tone="cyan">{detail?.order_type === "sub" ? t("subOrder") : detail?.order_type === "flat" ? t("flatOrder") : t("clientOrder")}</Badge>
+              <Badge tone="info">{detail?.order_type === "sub" ? t("subOrder") : detail?.order_type === "flat" ? t("flatOrder") : t("clientOrder")}</Badge>
             </span>
           }
           footer={

@@ -76,7 +76,7 @@ function ModeBanner() {
     return (
       <div className="container" style={{ paddingTop: "var(--s-4)" }}>
         <div className="banner" data-kind="warn">
-          <Badge tone="amber" icon="flask">
+          <Badge tone="warning" icon="flask">
             {t("demoMode")}
           </Badge>
           <span className="flex-1 small">{t("demoBanner")}</span>
@@ -100,7 +100,7 @@ function ModeBanner() {
     return (
       <div className="container" style={{ paddingTop: "var(--s-4)" }}>
         <div className="banner">
-          <Badge tone="red" icon="wifiOff">
+          <Badge tone="danger" icon="wifiOff">
             {t("backendUnreachable")}
           </Badge>
           <span className="flex-1 small muted">{t("backendHint")}</span>
@@ -143,7 +143,7 @@ function SlowConnectionBanner() {
   return (
     <div className="container" style={{ paddingTop: "var(--s-3)" }}>
       <div className="banner" style={{ borderColor: "var(--danger)" }}>
-        <Badge tone="red" icon="alert">
+        <Badge tone="danger" icon="alert">
           {t("slowConnection")}
         </Badge>
         <span className="flex-1 small muted">{t("slowConnectionHint")}</span>
@@ -223,7 +223,7 @@ function StoreSwitcher() {
               <span className="list-main">
                 <span className="list-title row gap-2">
                   {store.name}
-                  {store.is_current && <Badge tone="neon">{t("currentStore")}</Badge>}
+                  {store.is_current && <Badge tone="success">{t("currentStore")}</Badge>}
                 </span>
                 <span className="list-sub">
                   {planLabel(store.plan_type)} · {store.store_code} · {store.product_count ?? 0} منتج
@@ -291,8 +291,8 @@ function Topbar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
         title={user?.fullName ?? t("account")}
         subtitle={
           <span className="row gap-2 flex-wrap">
-            <Badge tone="cyan">{user?.userType === "manager" ? t("manager") : user?.userType === "employee" ? t("employee") : t("client")}</Badge>
-            {mode === "demo" && <Badge tone="violet">{t("demoMode")}</Badge>}
+            <Badge tone="info">{user?.userType === "manager" ? t("manager") : user?.userType === "employee" ? t("employee") : t("client")}</Badge>
+            {mode === "demo" && <Badge tone="info">{t("demoMode")}</Badge>}
           </span>
         }
         footer={
@@ -484,10 +484,10 @@ function QuickActions() {
   const router = useRouter();
 
   const actions = [
-    { label: t("pos"), icon: "scan" as IconName, href: "/pos", tone: "neon" },
-    { label: t("newProduct"), icon: "tag" as IconName, href: "/products?new=1", tone: "cyan" },
-    { label: t("newDebt"), icon: "wallet" as IconName, href: "/debts?new=1", tone: "amber" },
-    { label: t("newOrder"), icon: "box" as IconName, href: "/orders?new=1", tone: "violet" },
+    { label: t("pos"), icon: "scan" as IconName, href: "/pos", tone: "success" },
+    { label: t("newProduct"), icon: "tag" as IconName, href: "/products?new=1", tone: "info" },
+    { label: t("newDebt"), icon: "wallet" as IconName, href: "/debts?new=1", tone: "warning" },
+    { label: t("newOrder"), icon: "box" as IconName, href: "/orders?new=1", tone: "info" },
   ];
 
   return (
@@ -527,7 +527,7 @@ function PlanPill() {
   const days = daysUntil(expiresAt);
 
   return (
-    <span className="badge badge-cyan hide-mobile">
+    <span className="badge badge-info hide-mobile">
       <Icon name="sparkles" size={14} />
       {planLabel(planType)}
       {days !== null && <span className="faint">· {days > 0 ? `${days} ${t("daysLeft")}` : t("expired")}</span>}

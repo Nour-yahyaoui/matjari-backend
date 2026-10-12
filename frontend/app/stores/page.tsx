@@ -148,16 +148,16 @@ export default function StoresPage() {
                 <span className="eyebrow">{t("currentStore")}</span>
                 <h2 style={{ fontSize: "var(--fs-2xl)" }}>{current.name}</h2>
                 <div className="row-wrap gap-2">
-                  <Badge tone="cyan" icon="sparkles">
+                  <Badge tone="info" icon="sparkles">
                     {planLabel(current.plan_type)}
                   </Badge>
-                  <Badge tone="neon" icon="store">
+                  <Badge tone="success" icon="store">
                     {current.store_code}
                   </Badge>
                   {(() => {
                     const days = daysUntil(current.expires_at);
                     return (
-                      <Badge tone={days !== null && days <= 7 ? "amber" : "default"} icon="calendar">
+                      <Badge tone={days !== null && days <= 7 ? "warning" : "default"} icon="calendar">
                         {days !== null ? (days > 0 ? `${days} ${t("daysLeft")}` : t("expired")) : "—"}
                       </Badge>
                     );
@@ -172,10 +172,10 @@ export default function StoresPage() {
             </div>
 
             <div className="stat-grid mt-5">
-              <StatCard label={t("productsCount")} value={num(current.product_count ?? 0)} icon="tag" tone="neon" />
-              <StatCard label={t("employeesCount")} value={num(current.employee_count ?? 0)} icon="users" tone="cyan" />
-              <StatCard label={t("minOrderAmount")} value={money(current.min_order_amount ?? 0)} icon="coins" tone="violet" />
-              <StatCard label={t("deliveryFee")} value={money(current.delivery_fee ?? 0)} icon="box" tone="amber" />
+              <StatCard label={t("productsCount")} value={num(current.product_count ?? 0)} icon="tag" tone="success" />
+              <StatCard label={t("employeesCount")} value={num(current.employee_count ?? 0)} icon="users" tone="info" />
+              <StatCard label={t("minOrderAmount")} value={money(current.min_order_amount ?? 0)} icon="coins" tone="info" />
+              <StatCard label={t("deliveryFee")} value={money(current.delivery_fee ?? 0)} icon="box" tone="warning" />
             </div>
           </section>
         )}
@@ -222,7 +222,7 @@ export default function StoresPage() {
                         <div className="tiny faint mono">{store.store_code ?? "—"}</div>
                       </div>
                     </div>
-                    <Badge tone={store.is_current ? "neon" : store.is_active ? "cyan" : "red"}>
+                    <Badge tone={store.is_current ? "success" : store.is_active ? "info" : "danger"}>
                       {store.is_current ? t("currentStore") : store.is_active ? t("active") : t("inactive")}
                     </Badge>
                   </div>
@@ -234,7 +234,7 @@ export default function StoresPage() {
                     <KV
                       k={t("expires")}
                       v={
-                        <span className={days !== null && days <= 7 ? "text-amber" : undefined}>
+                        <span className={days !== null && days <= 7 ? "text-warning" : undefined}>
                           {dateShort(store.expires_at)} {days !== null && days > 0 ? `(${days} ${t("daysLeft")})` : ""}
                         </span>
                       }

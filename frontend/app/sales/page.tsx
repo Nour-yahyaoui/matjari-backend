@@ -136,7 +136,7 @@ export default function SalesPage() {
       key: "profit",
       header: t("profit"),
       align: "end",
-      render: (sale) => <span className="text-neon bold">{money(sale.profit)}</span>,
+      render: (sale) => <span className="text-success bold">{money(sale.profit)}</span>,
     },
     {
       key: "sold_at",
@@ -165,14 +165,14 @@ export default function SalesPage() {
         />
 
         <div className="stat-grid mb-5">
-          <StatCard label={t("revenue")} value={money(totals.revenue ?? 0)} icon="coins" tone="neon" foot={`${sales.length} ${t("todaySales")}`} />
-          <StatCard label={t("profit")} value={money(totals.profit ?? 0)} icon="trendUp" tone="cyan" />
-          <StatCard label={t("itemsSold")} value={num(totals.quantity ?? 0)} icon="box" tone="violet" />
+          <StatCard label={t("revenue")} value={money(totals.revenue ?? 0)} icon="coins" tone="success" foot={`${sales.length} ${t("todaySales")}`} />
+          <StatCard label={t("profit")} value={money(totals.profit ?? 0)} icon="trendUp" tone="info" />
+          <StatCard label={t("itemsSold")} value={num(totals.quantity ?? 0)} icon="box" tone="info" />
           <StatCard
             label={t("average")}
             value={money(sales.length ? (totals.revenue ?? 0) / sales.length : 0)}
             icon="chart"
-            tone="amber"
+            tone="warning"
             foot="متوسط الفاتورة"
           />
         </div>

@@ -124,15 +124,15 @@ export function statusLabel(status: string): string {
 
 export function statusTone(status: string): string {
   const map: Record<string, string> = {
-    pending: "amber",
-    confirmed: "cyan",
-    preparing: "violet",
+    pending: "warning",
+    confirmed: "info",
+    preparing: "info",
     ready: "blue",
-    delivered: "neon",
-    paid: "neon",
-    active: "cyan",
-    overdue: "red",
-    cancelled: "red",
+    delivered: "success",
+    paid: "success",
+    active: "info",
+    overdue: "danger",
+    cancelled: "danger",
   };
   return map[status] ?? "";
 }

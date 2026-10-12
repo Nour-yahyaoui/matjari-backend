@@ -85,7 +85,7 @@ export default function FinancialsPage() {
       render: (row) => <span className="bold">{dateShort(row.date)}</span>,
     },
     { key: "revenue", header: t("revenue"), align: "end", render: (row) => money(row.revenue ?? row.total_revenue ?? 0) },
-    { key: "profit", header: t("profit"), align: "end", render: (row) => <span className="text-neon">{money(row.profit ?? row.total_profit ?? 0)}</span> },
+    { key: "profit", header: t("profit"), align: "end", render: (row) => <span className="text-success">{money(row.profit ?? row.total_profit ?? 0)}</span> },
     { key: "losses", header: t("losses"), align: "end", render: (row) => <span className="text-red">{money(row.losses ?? row.total_losses ?? 0)}</span> },
     {
       key: "net_profit",
@@ -133,7 +133,7 @@ export default function FinancialsPage() {
             label={t("revenue")}
             value={summary.loading ? "—" : money(s.total_revenue ?? 0)}
             icon="coins"
-            tone="neon"
+            tone="success"
             loading={summary.loading}
             foot={`${days} ${t("days")}`}
           />
@@ -141,21 +141,21 @@ export default function FinancialsPage() {
             label={t("profit")}
             value={money(s.total_profit ?? 0)}
             icon="trendUp"
-            tone="cyan"
+            tone="info"
             loading={summary.loading}
           />
           <StatCard
             label={t("losses")}
             value={money(s.total_losses ?? 0)}
             icon="alert"
-            tone="red"
+            tone="danger"
             loading={summary.loading}
           />
           <StatCard
             label={t("totalDebts")}
             value={money(s.total_debts ?? 0)}
             icon="wallet"
-            tone="amber"
+            tone="warning"
             loading={summary.loading}
           />
         </div>
@@ -191,15 +191,15 @@ export default function FinancialsPage() {
                 <div className="stack-lg">
                   <LineChart
                     series={[
-                      { name: t("revenue"), tone: "neon", points: trend.map((point) => point.revenue) },
-                      { name: t("profit"), tone: "violet", points: trend.map((point) => point.profit) },
-                      { name: t("losses"), tone: "red", points: trend.map((point) => point.losses) },
+                      { name: t("revenue"), tone: "success", points: trend.map((point) => point.revenue) },
+                      { name: t("profit"), tone: "info", points: trend.map((point) => point.profit) },
+                      { name: t("losses"), tone: "danger", points: trend.map((point) => point.losses) },
                     ]}
                     formatValue={(value) => compact(value)}
                   />
                   <BarChart
                     data={trend.map((point) => ({ label: point.label, value: point.count }))}
-                    tone="cyan"
+                    tone="info"
                     showValues
                     formatValue={(value) => num(value)}
                   />
@@ -284,10 +284,10 @@ export default function FinancialsPage() {
                 />
               ) : (
                 <div className="stat-grid">
-                  <StatCard label={t("revenue")} value={money(reportData.total_revenue ?? 0)} icon="coins" tone="neon" />
-                  <StatCard label={t("profit")} value={money(reportData.total_profit ?? 0)} icon="trendUp" tone="cyan" />
-                  <StatCard label={t("todaySales")} value={num(reportData.total_sales ?? 0)} icon="receipt" tone="violet" />
-                  <StatCard label={t("itemsSold")} value={num(reportData.items_sold ?? 0)} icon="box" tone="amber" />
+                  <StatCard label={t("revenue")} value={money(reportData.total_revenue ?? 0)} icon="coins" tone="success" />
+                  <StatCard label={t("profit")} value={money(reportData.total_profit ?? 0)} icon="trendUp" tone="info" />
+                  <StatCard label={t("todaySales")} value={num(reportData.total_sales ?? 0)} icon="receipt" tone="info" />
+                  <StatCard label={t("itemsSold")} value={num(reportData.items_sold ?? 0)} icon="box" tone="warning" />
                 </div>
               )}
             </Card>
