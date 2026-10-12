@@ -8,8 +8,8 @@ import { Icon, type IconName } from "./icons";
 import { Badge, Button, Modal, Skeleton } from "./ui";
 import { useSession, useTheme, useToast } from "./providers";
 import { useI18n } from "@/lib/i18n";
-import { apiError, request } from "@/lib/api";
-import { BOTTOM_ITEMS, NAV, type NavItem } from "@/lib/nav";
+import { apiError, onSlowChange, request } from "@/lib/api";
+import { BOTTOM_ITEMS, PRIMARY_NAV, MORE_NAV, type NavItem } from "@/lib/nav";
 import type { Permissions } from "@/lib/types";
 import { daysUntil, planLabel } from "@/lib/format";
 
@@ -76,7 +76,7 @@ function ModeBanner() {
     return (
       <div className="container" style={{ paddingTop: "var(--s-4)" }}>
         <div className="banner" data-kind="warn">
-          <Badge tone="violet" icon="flask">
+          <Badge tone="amber" icon="flask">
             {t("demoMode")}
           </Badge>
           <span className="flex-1 small">{t("demoBanner")}</span>
@@ -124,6 +124,32 @@ function ModeBanner() {
   }
 
   return null;
+}
+
+
+/* -------------------------------------------------- slow connection banner */
+
+function SlowConnectionBanner() {
+  const { t } = useI18n();
+  const [slow, setSlow] = useState(0);
+
+  useEffect(() => {
+    const unsub = onSlowChange((n) => setSlow(n));
+    return () => { unsub(); };
+  }, []);
+
+  if (slow <= 0) return null;
+
+  return (
+    <div className="container" style={{ paddingTop: "var(--s-3)" }}>
+      <div className="banner" style={{ borderColor: "var(--danger)" }}>
+        <Badge tone="red" icon="alert">
+          {t("slowConnection")}
+        </Badge>
+        <span className="flex-1 small muted">{t("slowConnectionHint")}</span>
+      </div>
+    </div>
+  );
 }
 
 /* -------------------------------------------------------- store switcher */
@@ -216,8 +242,7 @@ function StoreSwitcher() {
 
 function Topbar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   const { t, lang, toggleLang } = useI18n();
-  const { resolved, toggle } = useTheme();
-  const { user, logout, mode } = useSession();
+    const { user, logout, mode } = useSession();
   const [menu, setMenu] = useState(false);
   const router = useRouter();
   const toast = useToast();
@@ -243,10 +268,6 @@ function Topbar({ onOpenDrawer }: { onOpenDrawer: () => void }) {
             <Icon name="globe" size={19} />
             {lang === "ar" ? "ع" : "EN"}
           </span>
-        </button>
-
-        <button className="icon-btn" onClick={toggle} aria-label={t("theme")} title={t("theme")}>
-          <Icon name={resolved === "dark" ? "sun" : "moon"} />
         </button>
 
         <button className="icon-btn mobile-only" onClick={onOpenDrawer} aria-label={t("nav_more")}>
@@ -342,7 +363,7 @@ function NavLink({
   );
 }
 
-function Sidebar() {
+function Sidebar({ onOpenMore }: { onOpenMore: () => void }) {
   const { t } = useI18n();
   const { permissions, user } = useSession();
 
@@ -353,16 +374,20 @@ function Sidebar() {
     return (permissions as any)[item.permission] === false;
   };
 
+  const visiblePrimary = PRIMARY_NAV.filter((item) =>
+    item.roles.includes(user?.userType as any)
+  );
+
   return (
     <aside className="sidebar">
-      {NAV.map((group) => (
-        <div className="nav-group" key={group.titleKey}>
-          <div className="nav-group-title">{t(group.titleKey)}</div>
-          {group.items.map((item) => (
-            <NavLink key={item.href} item={item} locked={isLocked(item)} />
-          ))}
-        </div>
+      {visiblePrimary.map((item) => (
+        <NavLink key={item.href} item={item} locked={isLocked(item)} />
       ))}
+      {/* "More" — reveals the rest without overwhelming the user */}
+      <button className="nav-item" onClick={onOpenMore}>
+        <span className="nav-ico"><Icon name="grid" /></span>
+        <span className="nav-label">{t("nav_more")}</span>
+      </button>
     </aside>
   );
 }
@@ -370,11 +395,15 @@ function Sidebar() {
 function BottomNav({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   const { t } = useI18n();
   const pathname = usePathname();
-  const { permissions } = useSession();
+  const { permissions, user } = useSession();
+
+  const visiblePrimary = PRIMARY_NAV.filter((item) =>
+    item.roles.includes(user?.userType as any)
+  );
 
   return (
     <nav className="bottomnav">
-      {BOTTOM_ITEMS.map((item) => {
+      {visiblePrimary.map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         const locked = item.permission ? (permissions as any)?.[item.permission] === false : false;
         return (
@@ -402,44 +431,40 @@ function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { permissions, user } = useSession();
   if (!open) return null;
 
+  const visible = MORE_NAV.filter((item) =>
+    item.roles.includes(user?.userType as any)
+  );
+
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} />
       <div className="drawer" role="dialog" aria-modal="true">
         <div className="drawer-handle" />
         <div className="row-between mb-4">
-          <div className="card-title">{t("nav_more")}</div>
+          <div className="card-title">{t("more_actions")}</div>
           <button className="icon-btn" onClick={onClose} aria-label={t("close")}>
             <Icon name="close" />
           </button>
         </div>
-        {NAV.map((group) => (
-          <div key={group.titleKey} className="mb-4">
-            <div className="nav-group-title" style={{ padding: 0 }}>
-              {t(group.titleKey)}
-            </div>
-            <div className="drawer-grid mt-3">
-              {group.items.map((item) => {
-                const locked =
-                  user?.userType === "client" ||
-                  (item.permission ? (permissions as any)?.[item.permission] === false : false);
-                return (
-                  <Link
-                    key={item.href}
-                    href={locked ? "/stores" : item.href}
-                    className="drawer-tile"
-                    onClick={onClose}
-                    style={locked ? { opacity: 0.6 } : undefined}
-                  >
-                    <Icon name={item.icon as IconName} size={24} />
-                    <span>{t(item.labelKey)}</span>
-                    {locked && <Icon name="lock" size={14} />}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+        <div className="drawer-grid">
+          {visible.map((item) => {
+            const locked = item.permission
+              ? (permissions as any)?.[item.permission] === false
+              : false;
+            return (
+              <Link
+                key={item.href}
+                href={locked ? "/stores" : item.href}
+                className="drawer-tile"
+                onClick={onClose}
+                style={locked ? { opacity: 0.5 } : undefined}
+              >
+                <Icon name={item.icon as IconName} size={22} />
+                <span>{t(item.labelKey)}</span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </>
   );
@@ -543,8 +568,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="app">
       <Topbar onOpenDrawer={() => setDrawer(true)} />
       <ModeBanner />
+        <SlowConnectionBanner />
       <div className="shell-body">
-        <Sidebar />
+        <Sidebar onOpenMore={() => setDrawer(true)} />
         <main className="main">
           <div className="container" style={{ padding: 0 }}>
             {children}

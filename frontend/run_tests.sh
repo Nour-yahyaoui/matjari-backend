@@ -154,7 +154,7 @@ body=$(curl_j http://127.0.0.1:3000/manifest.webmanifest)
 c=$(code_of http://127.0.0.1:3000/manifest.webmanifest)
 assert_eq "manifest → 200" "$c" "200"
 assert_match "manifest name" "$body" "متجري"
-assert_match "manifest theme_color" "$body" "#050807"
+assert_match "manifest theme_color" "$body" "#FDFBF7"
 assert_match "manifest display standalone" "$body" '"standalone"'
 assert_match "manifest dir rtl" "$body" '"rtl"'
 assert_match "manifest has icons array" "$body" '"icons"'
@@ -179,8 +179,12 @@ echo "$h" | grep -qiE "^X-Frame-Options:" && no "no X-Frame-Options" "found" || 
 # ==========================================================================
 note "H. CSS TYPOGRAPHY"
 # ==========================================================================
-chunk=$(curl -s --max-time 20 http://127.0.0.1:3000/login | grep -o '/_next/static/chunks/[^"]*\.css' | head -1)
-css=$(curl -s --max-time 20 "http://127.0.0.1:3000$chunk" -o /tmp/_t.css; cat /tmp/_t.css)
+# Gather all CSS chunks loaded by the login page (globals.css may be in a separate chunk)
+chunks=$(curl -s --max-time 20 http://127.0.0.1:3000/login | grep -o '/_next/static/chunks/[^"]*\.css' | sort -u)
+css=""
+for chunk in $chunks; do
+  css="$css$(curl -s --max-time 20 "http://127.0.0.1:3000$chunk")"
+done
 assert_match "@font-face Matjari Arabic" "$css" "Matjari Arabic"
 assert_match "unicode-range U+6" "$css" "U\+6"
 assert_match "format(woff2)" "$css" "woff2"
@@ -192,7 +196,7 @@ note "I. SSR ARABIC"
 # ==========================================================================
 html=$(curl -s --max-time 20 http://127.0.0.1:3000/login)
 assert_match "/login SSR has Arabic 'متجري'" "$html" "متجري"
-assert_match "/login has themeColor #050807" "$html" "#050807"
+assert_match "/login has themeColor #FDFBF7" "$html" "#FDFBF7"
 
 html=$(curl -s --max-time 20 http://127.0.0.1:3000/dashboard)
 assert_match "/dashboard SSR has Arabic 'متجري'" "$html" "متجري"

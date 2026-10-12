@@ -99,9 +99,24 @@ function buildUrl(path: string, query?: RequestOptions["query"]) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Slow-connection tracker: components can subscribe via useSlowConnection().
+// Incremented when a request takes > SLOW_THRESHOLD_MS; decremented when it completes.
+let _slowRequests = 0;
+const SLOW_THRESHOLD_MS = 3000;
+const listeners = new Set<(n: number) => void>();
+export function useSlowConnection() {
+  if (typeof window === "undefined") return 0;
+  return _slowRequests;
+}
+export function onSlowChange(fn: (n: number) => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+function notifySlow() { listeners.forEach((l) => l(_slowRequests)); }
+
 export async function request<T = any>(path: string, opts: RequestOptions = {}): Promise<T> {
   const { method = "GET", query, body, auth = "user", signal } = opts;
-  const retries = opts._retries ?? (method === "GET" ? 1 : 0);
+  const retries = opts._retries ?? (method === "GET" ? 2 : 1);
 
   const run = async (): Promise<T> => {
     // ── demo mode ─────────────────────────────────────────────────────────
@@ -124,6 +139,11 @@ export async function request<T = any>(path: string, opts: RequestOptions = {}):
     }
 
     // ── live mode (through the local proxy) ───────────────────────────────
+    const startedAt = Date.now();
+    let slowTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      _slowRequests++;
+      notifySlow();
+    }, SLOW_THRESHOLD_MS);
     let response: Response;
     try {
       const headers: Record<string, string> = { Accept: "application/json" };
@@ -141,16 +161,23 @@ export async function request<T = any>(path: string, opts: RequestOptions = {}):
     } catch (err: any) {
       if (err?.name === "AbortError") throw err;
       if (retries > 0) {
-        await sleep(450);
+        const backoff = 500 * Math.pow(2, 2 - retries); // 500ms → 1000ms
+        await sleep(backoff);
         return request<T>(path, { ...opts, _retries: retries - 1 });
       }
       throw new ApiError(
-        "تعذّر الاتصال بالخادم. تأكد من تشغيل الباك-إند (BACKEND_URL).",
+        "تعذّر الاتصال بالخادم. جاري إعادة المحاولة… إن استمرت المشكلة تحقّق من الإنترنت ومن عنوان BACKEND_URL.",
         0,
         { code: "BACKEND_UNREACHABLE" }
       );
     }
 
+    if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= SLOW_THRESHOLD_MS && _slowRequests > 0) {
+      _slowRequests = Math.max(0, _slowRequests - 1);
+      notifySlow();
+    }
     const isJson = (response.headers.get("content-type") ?? "").includes("json");
     let payload: any = null;
     try {
@@ -162,7 +189,8 @@ export async function request<T = any>(path: string, opts: RequestOptions = {}):
     if (response.status === 502 || response.status === 503 || response.status === 504) {
       const message = isJson && payload?.error ? payload.error : "الخادم غير متاح حالياً";
       if (retries > 0) {
-        await sleep(450);
+        const backoff = 500 * Math.pow(2, 2 - retries); // 500ms → 1000ms
+        await sleep(backoff);
         return request<T>(path, { ...opts, _retries: retries - 1 });
       }
       throw new ApiError(message, response.status, { code: "BACKEND_UNREACHABLE", payload });

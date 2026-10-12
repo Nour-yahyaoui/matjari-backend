@@ -1,4 +1,5 @@
-// lib/nav.ts — single source of truth for navigation (desktop sidebar + mobile drawer)
+// lib/nav.ts — simplified navigation for non-technical users
+// Primary items (always visible) + "More" for the rest
 
 import type { DictKey } from "./i18n";
 
@@ -6,59 +7,35 @@ export interface NavItem {
   href: string;
   labelKey: DictKey;
   icon: string;
-  /** permission key returned by /api/dashboard/stats → permissions */
   permission?: string;
-  /** which roles can see it at all */
-  roles: Array<"manager" | "employee" | "client">;
-  /** shown in the mobile bottom bar */
-  bottom?: boolean;
+  roles: Array<"manager" | "employee">;
 }
 
-export interface NavGroup {
-  titleKey: DictKey;
-  items: NavItem[];
-}
-
-export const NAV: NavGroup[] = [
-  {
-    titleKey: "nav_main",
-    items: [
-      { href: "/dashboard", labelKey: "dashboard", icon: "gauge", roles: ["manager", "employee"], bottom: true },
-      { href: "/pos", labelKey: "pos", icon: "scan", roles: ["manager", "employee"], bottom: true, permission: "canSell" },
-    ],
-  },
-  {
-    titleKey: "nav_sales_group",
-    items: [
-      { href: "/sales", labelKey: "sales", icon: "cart", roles: ["manager", "employee"], bottom: true, permission: "canViewSales" },
-      { href: "/orders", labelKey: "orders", icon: "box", roles: ["manager", "employee"], bottom: true, permission: "canViewOrders" },
-      { href: "/debts", labelKey: "debts", icon: "wallet", roles: ["manager", "employee"], permission: "canViewDebts" },
-    ],
-  },
-  {
-    titleKey: "nav_stock_group",
-    items: [
-      { href: "/products", labelKey: "products", icon: "tag", roles: ["manager", "employee"], permission: "canViewProducts" },
-      { href: "/stock", labelKey: "stock", icon: "layers", roles: ["manager", "employee"], permission: "canViewStock" },
-    ],
-  },
-  {
-    titleKey: "nav_manage",
-    items: [
-      { href: "/employees", labelKey: "employees", icon: "users", roles: ["manager"], permission: "canManageEmployees" },
-      { href: "/financials", labelKey: "financials", icon: "chart", roles: ["manager"], permission: "canViewFinancials" },
-      { href: "/stores", labelKey: "stores", icon: "store", roles: ["manager"] },
-    ],
-  },
-  {
-    titleKey: "nav_system",
-    items: [
-      { href: "/settings", labelKey: "settings", icon: "cog", roles: ["manager", "employee"] },
-      { href: "/api-console", labelKey: "apiConsole", icon: "terminal", roles: ["manager", "employee"] },
-      { href: "/admin", labelKey: "admin", icon: "shield", roles: ["manager", "employee"] },
-    ],
-  },
+// The 4-5 things the seller does every day. Always visible in the sidebar.
+export const PRIMARY_NAV: NavItem[] = [
+  { href: "/pos", labelKey: "pos", icon: "scan", roles: ["manager", "employee"], permission: "canSell" },
+  { href: "/products", labelKey: "products", icon: "tag", roles: ["manager", "employee"], permission: "canViewProducts" },
+  { href: "/stock", labelKey: "stock", icon: "layers", roles: ["manager", "employee"], permission: "canViewStock" },
+  { href: "/debts", labelKey: "debts", icon: "wallet", roles: ["manager", "employee"], permission: "canViewDebts" },
 ];
 
-export const ALL_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
-export const BOTTOM_ITEMS: NavItem[] = ALL_ITEMS.filter((i) => i.bottom).slice(0, 4);
+// Everything else — tucked behind "More" so users aren't overwhelmed.
+export const MORE_NAV: NavItem[] = [
+  { href: "/dashboard", labelKey: "dashboard", icon: "gauge", roles: ["manager", "employee"] },
+  { href: "/sales", labelKey: "sales", icon: "cart", roles: ["manager", "employee"], permission: "canViewSales" },
+  { href: "/orders", labelKey: "orders", icon: "box", roles: ["manager", "employee"], permission: "canViewOrders" },
+  { href: "/employees", labelKey: "employees", icon: "users", roles: ["manager"], permission: "canManageEmployees" },
+  { href: "/financials", labelKey: "financials", icon: "chart", roles: ["manager"], permission: "canViewFinancials" },
+  { href: "/stores", labelKey: "stores", icon: "store", roles: ["manager"] },
+  { href: "/settings", labelKey: "settings", icon: "cog", roles: ["manager", "employee"] },
+];
+
+// Legacy shape kept for code that still iterates NAV.
+export const NAV = [
+  { titleKey: "nav_main" as DictKey, items: PRIMARY_NAV },
+  { titleKey: "nav_more" as DictKey, items: MORE_NAV },
+];
+
+export const ALL_ITEMS: NavItem[] = [...PRIMARY_NAV, ...MORE_NAV];
+// Bottom mobile bar: the same 4 primary items
+export const BOTTOM_ITEMS: NavItem[] = PRIMARY_NAV.slice(0, 4);
