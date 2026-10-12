@@ -88,12 +88,12 @@ export default function LoginPage() {
     <div className="auth">
       {/* Bismillah — top of page */}
       <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 50, background: "var(--surface)", borderBottom: "var(--border)" }}>
-        <div className="bismillah" style={{ padding: "12px 16px 4px" }}>{t("bismillah")}</div>
-        <div className="bismillah-sub" style={{ paddingBottom: "10px" }}>{t("tawakkul")}</div>
+        <div className="bismillah">{t("bismillah")}</div>
+        <div className="bismillah-sub">{t("tawakkul")}</div>
       </div>
 
       {/* marketing aside — desktop only */}
-      <aside className="auth-aside stack-lg" style={{ marginTop: "80px" }}>
+      <aside className="auth-aside stack-lg" style={{ marginTop: "clamp(60px, 10vw, 80px)" }}>
         <div className="brand">
           <span className="brand-mark" style={{ width: 40, height: 40 }}>
             <Icon name="store" size={20} />
