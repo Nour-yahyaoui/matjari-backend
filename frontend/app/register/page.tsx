@@ -79,8 +79,8 @@ export default function RegisterPage() {
     <div className="auth">
       {/* Bismillah — top of page */}
       <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 50, background: "var(--surface)", borderBottom: "var(--border)" }}>
-        <div className="bismillah">{t("bismillah")}</div>
-        <div className="bismillah-sub">{t("tawakkul")}</div>
+        <div className="bismillah" style={{ padding: "12px 16px 4px" }}>{t("bismillah")}</div>
+        <div className="bismillah-sub" style={{ paddingBottom: "10px" }}>{t("tawakkul")}</div>
       </div>
 
       <aside className="auth-aside stack-lg" style={{ marginTop: "80px" }}>

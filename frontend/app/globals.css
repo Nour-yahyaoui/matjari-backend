@@ -1201,19 +1201,21 @@ table.table tbody tr:last-child td { border-bottom: 0; }
 /* Bismillah — elegant, prominent, centered */
 .bismillah {
   text-align: center;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 700;
   color: var(--text);
-  padding: var(--s-4) var(--s-4) var(--s-3);
-  letter-spacing: 0.02em;
-  line-height: 1.8;
+  padding: 12px 16px 4px;
+  letter-spacing: 0.01em;
+  line-height: 1.7;
+  font-family: "Matjari Arabic", Georgia, serif;
 }
 .bismillah-sub {
   text-align: center;
-  font-size: 14px;
-  color: var(--muted);
-  padding-bottom: var(--s-4);
-  font-weight: 500;
+  font-size: 13px;
+  color: var(--accent);
+  padding-bottom: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 /* Powered-by footer */
@@ -1221,8 +1223,10 @@ table.table tbody tr:last-child td { border-bottom: 0; }
   text-align: center;
   font-size: 11px;
   color: var(--faint);
-  padding: var(--s-3);
-  letter-spacing: 0.02em;
+  padding: 10px 16px;
+  letter-spacing: 0.03em;
+  border-top: var(--border);
+  background: var(--surface);
 }
 
 [dir="rtl"] body { line-height: 1.65; }

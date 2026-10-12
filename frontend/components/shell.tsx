@@ -568,9 +568,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app">
       {/* Bismillah banner — top of every authenticated page */}
-      <div style={{ background: "var(--surface)", borderBottom: "var(--border)", padding: "8px 0" }}>
-        <div className="bismillah" style={{ padding: "4px 16px", fontSize: "18px" }}>{t("bismillah")}</div>
-        <div className="bismillah-sub" style={{ padding: "0 16px 4px", fontSize: "12px" }}>{t("tawakkul")}</div>
+      <div style={{ background: "var(--surface)", borderBottom: "var(--border)" }}>
+        <div className="bismillah">{t("bismillah")}</div>
+        <div className="bismillah-sub">{t("tawakkul")}</div>
       </div>
 
       <Topbar onOpenDrawer={() => setDrawer(true)} />
