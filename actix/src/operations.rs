@@ -47,7 +47,7 @@ pub fn update(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
  if i.path=="/api/auth/password" {
   if i.method!="POST"{return Err(Error(405,"Method not allowed".into()));}
   use argon2::{Argon2,PasswordHash,PasswordVerifier};
-  let old=text(b,"current_password",1,128)?;let row=db::one(db,"SELECT password_hash FROM users WHERE id=?1",&[&a.id])?;
+  let old=b.get("current_password").and_then(Value::as_str).filter(|s|!s.is_empty()&&s.len()<=128).ok_or_else(||bad("Invalid current password"))?;let row=db::one(db,"SELECT password_hash FROM users WHERE id=?1",&[&a.id])?;
   let hash=PasswordHash::new(row["password_hash"].as_str().unwrap()).map_err(|_|Error(500,"Invalid stored password".into()))?;
   if Argon2::default().verify_password(old.as_bytes(),&hash).is_err(){return Err(Error(401,"Current password is incorrect".into()));}
   let new=auth::password(b)?;

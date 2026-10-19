@@ -17,6 +17,8 @@ pub fn dispatch(config:&Config,input:Input)->Result<Value>{
  }
  if input.path.starts_with("/api/admin/"){return operations::admin(&mut db,config,&input);}
  let a=auth::actor(&db,config,&input.token)?;
+ auth::limit(&db,&format!("api:{}",a.id),600)?;
+ if input.path=="/api/auth/password" { auth::limit(&db,&format!("password:{}",a.id),5)?; }
  if input.method=="GET" { return read(&db,&a,&input); }
  if !["POST","PUT","PATCH","DELETE"].contains(&input.method.as_str()){return Err(Error(405,"Method not allowed".into()));}
  let tx=db.transaction_with_behavior(TransactionBehavior::Immediate)?;

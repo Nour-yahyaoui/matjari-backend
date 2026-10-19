@@ -5,7 +5,7 @@ use rusqlite::{Connection, params, OptionalExtension};
 use sha2::{Digest,Sha256};
 
 #[derive(Clone,Debug)]
-pub struct Actor { pub id:String,pub store:String,pub role:String,pub name:String,pub token_hash:String }
+pub struct Actor { pub id:String,pub store:String,pub role:String,pub token_hash:String }
 impl Actor {
  pub fn staff(&self)->Result<()> {if self.role=="manager" || self.role=="employee"{Ok(())}else{Err(denied())}}
  pub fn manager(&self)->Result<()> {if self.role=="manager"{Ok(())}else{Err(denied())}}
@@ -30,7 +30,7 @@ pub fn limit(db:&Connection,key:&str,max:i64)->Result<()> {
 pub fn actor(db:&Connection,config:&Config,token:&str)->Result<Actor>{
  if token.len()!=64{return Err(Error(401,"Please sign in".into()));}
  let hash=token_hash(config,token);
- let a=db.query_row("SELECT u.id,s.store_id,u.role,u.full_name FROM sessions s JOIN users u ON u.id=s.user_id JOIN stores st ON st.id=s.store_id WHERE s.token_hash=?1 AND s.expires_at>?2 AND u.is_active=1 AND st.is_active=1 AND (st.expires_at IS NULL OR st.expires_at>?2) AND ((u.role='manager' AND st.owner_id=u.id) OR (u.role<>'manager' AND u.store_id=s.store_id))",params![hash,now()],|r|Ok(Actor{id:r.get(0)?,store:r.get(1)?,role:r.get(2)?,name:r.get(3)?,token_hash:hash.clone()})).optional()?;
+ let a=db.query_row("SELECT u.id,s.store_id,u.role,u.full_name FROM sessions s JOIN users u ON u.id=s.user_id JOIN stores st ON st.id=s.store_id WHERE s.token_hash=?1 AND s.expires_at>?2 AND u.is_active=1 AND st.is_active=1 AND (st.expires_at IS NULL OR st.expires_at>?2) AND ((u.role='manager' AND st.owner_id=u.id) OR (u.role<>'manager' AND u.store_id=s.store_id))",params![hash,now()],|r|Ok(Actor{id:r.get(0)?,store:r.get(1)?,role:r.get(2)?,token_hash:hash.clone()})).optional()?;
  a.ok_or_else(||Error(401,"Session expired or account disabled".into()))
 }
 pub fn session(db:&Connection,config:&Config,user:&str,store:&str)->Result<Value>{
@@ -41,7 +41,7 @@ pub fn session(db:&Connection,config:&Config,user:&str,store:&str)->Result<Value
  Ok(json!({"success":true,"token":token,"user":profile(db,&a)?}))
 }
 pub fn profile(db:&Connection,a:&Actor)->Result<Value>{
- db::one(db,"SELECT u.id,u.full_name,u.phone,u.role,s.id store_id,s.name store_name,s.store_code,s.plan_type,s.orders_enabled,s.delivery_fee,s.address,s.expires_at FROM users u JOIN stores s ON s.id=?2 WHERE u.id=?1",&[&a.id,&a.store])
+ db::one(db,"SELECT u.id,u.full_name,u.phone,u.role,s.id store_id,s.name store_name,s.store_code,s.plan_type,s.orders_enabled,s.delivery_fee,s.address,s.phone store_phone,s.expires_at FROM users u JOIN stores s ON s.id=?2 WHERE u.id=?1",&[&a.id,&a.store])
 }
 pub fn login(db:&mut Connection,config:&Config,input:&Input)->Result<Value>{
  limit(db,&format!("login-ip:{}",input.peer),120)?;
@@ -52,8 +52,9 @@ pub fn login(db:&mut Connection,config:&Config,input:&Input)->Result<Value>{
  let pass=input.body.get("password").and_then(Value::as_str).filter(|p|p.len()<=128).ok_or_else(||bad("Invalid password"))?;
  let user=db::rows(db,"SELECT id,store_id,password_hash,is_active FROM users WHERE phone=?1 AND role=?2",&[&phone,&role])?.into_iter().next();
  // An absent account still performs an expensive password operation.
- let dummy=if user.is_none(){Some(password(&json!({"password":"constant-dummy-password"}))?)}else{None};
- let hash=user.as_ref().and_then(|u|u["password_hash"].as_str()).or(dummy.as_deref()).ok_or_else(||Error(401,"Invalid phone or password".into()))?;
+ static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+ let dummy=if user.is_none(){Some(DUMMY.get_or_init(||password(&json!({"password":"constant-dummy-password"})).expect("Argon2 initialization failed")).as_str())}else{None};
+ let hash=user.as_ref().and_then(|u|u["password_hash"].as_str()).or(dummy).ok_or_else(||Error(401,"Invalid phone or password".into()))?;
  let valid=PasswordHash::new(hash).ok().is_some_and(|h|Argon2::default().verify_password(pass.as_bytes(),&h).is_ok());
  let user=user.filter(|u|u["is_active"]==1);
  if !valid||user.is_none(){return Err(Error(401,"Invalid phone or password".into()));}
