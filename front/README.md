@@ -41,9 +41,9 @@ its customer-order API independently.
 - Optimized production build: passed.
 - Built homepage: HTTP 200; anonymous session check: HTTP 401.
 
-These are compilation and HTTP smoke checks, not a claim that every browser
-workflow has been end-to-end tested. Workflow/race-condition testing and deployment
-packaging are the next milestones.
+These initial compilation/HTTP checks are now supplemented by passing real-service
+browser integration tests and Docker container smoke tests. See
+`../actix/VERIFICATION.md` for the verified revision, checks and scope.
 
 ## Browser integration checks
 
