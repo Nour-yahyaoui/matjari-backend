@@ -93,3 +93,45 @@ fn employees_cannot_mutate_catalog_or_stock(){
  assert_eq!(f.request("GET","/api/employees",token,json!({})).unwrap_err().0,403);
  f.request("GET","/api/products",token,json!({})).unwrap();
 }
+fn cart(product:&str,quantity:i64)->Value{json!({"items":[{"product_id":product,"quantity":quantity}],"payment_method":"cash"})}
+#[test]
+fn checkout_is_fifo_exact_and_idempotent(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();let product=create_product(&f,token,"CODE",2,"1.000");
+ f.request("POST","/api/stock",token,json!({"product_id":product,"quantity":3,"cost_price":"2.000"})).unwrap();
+ let key=id();let body=cart(&product,4);let first=f.keyed("POST","/api/sales",token,body.clone(),&key).unwrap();
+ let replay=f.keyed("POST","/api/sales",token,body,&key).unwrap();assert_eq!(first,replay);assert_eq!(first["total_amount"],20000);
+ let db=db::connect(&f.config).unwrap();assert_eq!(db::count(&db,"SELECT total_cost FROM sales",&[]).unwrap(),6000);
+ assert_eq!(db::count(&db,"SELECT COUNT(*) FROM sales",&[]).unwrap(),1);
+ assert_eq!(db::count(&db,"SELECT SUM(current_quantity) FROM stock_batches",&[]).unwrap(),1);
+ assert_eq!(f.keyed("POST","/api/sales",token,cart(&product,1),&key).unwrap_err().0,409);
+ assert_eq!(f.request("POST","/api/sales",token,cart(&product,2)).unwrap_err().0,409);
+ assert_eq!(db::count(&db,"SELECT SUM(current_quantity) FROM stock_batches",&[]).unwrap(),1);
+ f.request("DELETE",&format!("/api/sales/{}",first["id"].as_str().unwrap()),token,json!({})).unwrap();
+ assert_eq!(db::count(&db,"SELECT SUM(current_quantity) FROM stock_batches",&[]).unwrap(),5);
+ assert_eq!(f.request("DELETE",&format!("/api/sales/{}",first["id"].as_str().unwrap()),token,json!({})).unwrap_err().0,409);
+}
+#[test]
+fn cart_failure_rolls_back_every_product(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();let one=create_product(&f,token,"ONE",5,"1");let two=create_product(&f,token,"TWO",0,"1");
+ let result=f.request("POST","/api/sales",token,json!({"items":[{"product_id":one,"quantity":2},{"product_id":two,"quantity":1}],"payment_method":"cash"}));assert_eq!(result.unwrap_err().0,409);
+ let db=db::connect(&f.config).unwrap();assert_eq!(db::count(&db,"SELECT COUNT(*) FROM sales",&[]).unwrap(),0);assert_eq!(db::count(&db,"SELECT SUM(current_quantity) FROM stock_batches",&[]).unwrap(),5);
+}
+#[test]
+fn concurrent_checkouts_cannot_oversell(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap().to_string();let product=create_product(&f,&token,"ONE",5,"1");
+ let mut handles=Vec::new();
+ for _ in 0..2{let config=f.config.clone();let token=token.clone();let product=product.clone();handles.push(std::thread::spawn(move||api::dispatch(&config,Input{method:"POST".into(),path:"/api/sales".into(),query:HashMap::new(),body:cart(&product,4),token,key:id(),peer:"test".into(),admin:String::new()})));}
+ let successes=handles.into_iter().map(|h|h.join().unwrap()).filter(Result::is_ok).count();assert_eq!(successes,1);
+ let db=db::connect(&f.config).unwrap();assert_eq!(db::count(&db,"SELECT SUM(current_quantity) FROM stock_batches",&[]).unwrap(),1);
+}
+#[test]
+fn debt_payments_are_bounded_and_paid_sales_cannot_be_voided(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();let product=create_product(&f,token,"ONE",5,"1");
+ let mut body=cart(&product,1);body["payment_method"]=json!("debt");body["customer_name"]=json!("Customer");let sale=f.request("POST","/api/sales",token,body).unwrap();
+ let debts=f.request("GET","/api/debts",token,json!({})).unwrap();let debt=debts["debts"][0]["id"].as_str().unwrap();let path=format!("/api/debts/{debt}/pay");
+ assert_eq!(f.request("POST",&path,token,json!({"amount":"5.001"})).unwrap_err().0,409);
+ let key=id();f.keyed("POST",&path,token,json!({"amount":"2.000"}),&key).unwrap();f.keyed("POST",&path,token,json!({"amount":"2.000"}),&key).unwrap();
+ assert_eq!(f.request("DELETE",&format!("/api/sales/{}",sale["id"].as_str().unwrap()),token,json!({})).unwrap_err().0,409);
+ f.request("POST",&path,token,json!({"amount":"3.000"})).unwrap();
+ let debts=f.request("GET","/api/debts",token,json!({})).unwrap();assert_eq!(debts["debts"][0]["remaining_amount"],0);assert_eq!(debts["debts"][0]["status"],"paid");
+}
