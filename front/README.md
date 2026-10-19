@@ -44,3 +44,25 @@ its customer-order API independently.
 These are compilation and HTTP smoke checks, not a claim that every browser
 workflow has been end-to-end tested. Workflow/race-condition testing and deployment
 packaging are the next milestones.
+
+## Browser integration checks
+
+With a stable Rust toolchain installed, run:
+
+```sh
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+Playwright starts a real Rust API with a fresh temporary SQLite database and a
+production Next.js frontend on ports 8081 and 3100. It exercises registration,
+barcode checkout, receipts/voids, debt repayment, flat-order delivery, role checks,
+mobile layout, and retrying a sale after the committed response was lost. It does
+not call the original backend. GitHub Actions runs these tests on Linux with a
+Chromium browser. HTML reports and traces are uploaded when a test fails.
+
+The checkout bag is synchronously locked during dispatch. Uncertain results reuse
+the same key and frozen payload, including after a reload in the same tab. Pending
+checkout details (but no credentials) temporarily live in sessionStorage. See
+`../actix/DEPLOYMENT.md` for recovery limitations and operational instructions.

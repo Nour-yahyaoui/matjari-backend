@@ -1,0 +1,34 @@
+name: matjari-standalone
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      SESSION_KEY: ${SESSION_KEY:?Set a random SESSION_KEY of at least 32 characters}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      DATABASE_PATH: /data/matjari.sqlite
+      ADMIN_KEY: ${ADMIN_KEY:-}
+    volumes:
+      - matjari-data:/data
+    expose: ['8080']
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    read_only: true
+    tmpfs: ['/tmp']
+  front:
+    build: ../front
+    restart: unless-stopped
+    init: true
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      ACTIX_API_URL: http://api:8080
+      APP_ORIGIN: ${APP_ORIGIN:?Set the exact browser origin, e.g. https://store.example.com}
+    ports:
+      - '${FRONT_BIND:-127.0.0.1}:${FRONT_PORT:-3000}:3000'
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+volumes:
+  matjari-data:
