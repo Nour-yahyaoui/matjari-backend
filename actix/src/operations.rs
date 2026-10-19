@@ -57,6 +57,7 @@ pub fn update(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
  }
  a.manager()?;let record=api::path_id(i,3)?;
  if i.path.starts_with("/api/employees/"){
+  if i.path.split('/').count()!=4{return Err(missing());}
   db::one(db,"SELECT id FROM users WHERE id=?1 AND store_id=?2 AND role='employee'",&[&record,&a.store])?;
   if i.method=="DELETE"{
    db.execute("UPDATE users SET is_active=0 WHERE id=?1 AND store_id=?2",params![record,a.store])?;
@@ -82,6 +83,7 @@ pub fn update(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
    db.execute("UPDATE debts SET paid_amount=paid_amount+?1,status=CASE WHEN paid_amount+?1=total_amount THEN 'paid' ELSE 'active' END WHERE id=?2 AND store_id=?3",params![amount,record,a.store])?;
   }else{return Err(Error(405,"Debts are immutable; record repayments through /pay".into()));}
  }else if i.path.starts_with("/api/stores/"){
+  let parts:Vec<_>=i.path.split('/').collect();if !(parts.len()==4 || (parts.len()==5&&parts[4]=="switch")){return Err(missing());}
   db::one(db,"SELECT id FROM stores WHERE id=?1 AND owner_id=?2 AND is_active=1 AND (expires_at IS NULL OR expires_at>?3)",&[&record,&a.id,&now()])?;
   if i.path.ends_with("/switch")&&i.method=="POST"{
    db.execute("UPDATE sessions SET store_id=?1 WHERE token_hash=?2",params![record,a.token_hash])?;
@@ -133,6 +135,7 @@ pub fn orders_read(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
   let total=db::count(db,"SELECT COUNT(*) FROM orders WHERE store_id=?1 AND (?2='' OR client_id=?2) AND (?3='' OR order_type=?3)",&[&a.store,&client,&kind])?;
   return Ok(json!({"success":true,"orders":orders,"total":total}));
  }
+ if i.path.split('/').count()!=4{return Err(missing());}
  let order=api::path_id(i,3)?;
  let row=db::one(db,"SELECT * FROM orders WHERE id=?1 AND store_id=?2 AND (?3='' OR client_id=?3)",&[&order,&a.store,&client])?;
  let items=db::rows(db,"SELECT * FROM order_items WHERE order_id=?1 AND store_id=?2",&[&order,&a.store])?;

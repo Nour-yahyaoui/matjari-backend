@@ -41,6 +41,7 @@ pub fn dispatch(config:&Config,input:Input)->Result<Value>{
 fn read(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
  if i.path=="/api/auth/validate-session"{return Ok(json!({"success":true,"user":auth::profile(db,a)?}));}
  if i.path=="/api/orders"||i.path.starts_with("/api/orders/"){return operations::orders_read(db,a,i);}
+ if a.role=="client" && i.path=="/api/products" { let mut response=inventory::products(db,a,i)?;if let Some(products)=response["products"].as_array_mut(){for product in products{if let Some(obj)=product.as_object_mut(){obj.remove("latest_cost_price");}}}return Ok(response);}
  a.staff()?;
  match i.path.as_str(){
   "/api/products"|"/api/products/search"|"/api/barcode"=>inventory::products(db,a,i),
@@ -54,6 +55,7 @@ fn read(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
 }
 fn write(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
  if i.path=="/api/orders"||i.path.starts_with("/api/orders/"){return operations::orders_write(db,a,i);}
+ if i.path=="/api/auth/password"{return operations::update(db,a,i);}
  a.staff()?;
  match (i.method.as_str(),i.path.as_str()){
   ("POST","/api/products")=>inventory::create_product(db,a,&i.body),

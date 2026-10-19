@@ -135,3 +135,43 @@ fn debt_payments_are_bounded_and_paid_sales_cannot_be_voided(){
  f.request("POST",&path,token,json!({"amount":"3.000"})).unwrap();
  let debts=f.request("GET","/api/debts",token,json!({})).unwrap();assert_eq!(debts["debts"][0]["remaining_amount"],0);assert_eq!(debts["debts"][0]["status"],"paid");
 }
+#[test]
+fn flat_orders_deduct_stock_only_on_delivery(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();let product=create_product(&f,token,"ONE",5,"1");
+ let order=f.request("POST","/api/orders/flat",token,json!({"customer_name":"Customer","customer_phone":"+21622222222","items":[{"product_id":product,"quantity":2}],"delivery_fee":"1.500"})).unwrap();let order_id=order["id"].as_str().unwrap();assert_eq!(order["total_amount"],11500);
+ let db=db::connect(&f.config).unwrap();assert_eq!(db::count(&db,"SELECT SUM(current_quantity) FROM stock_batches",&[]).unwrap(),5);
+ assert_eq!(f.request("PATCH",&format!("/api/orders/{order_id}/status"),token,json!({"status":"delivered"})).unwrap_err().0,409);
+ f.request("PATCH",&format!("/api/orders/{order_id}/status"),token,json!({"status":"confirmed"})).unwrap();
+ let key=id();let path=format!("/api/orders/{order_id}/status");f.keyed("PATCH",&path,token,json!({"status":"delivered"}),&key).unwrap();f.keyed("PATCH",&path,token,json!({"status":"delivered"}),&key).unwrap();
+ assert_eq!(db::count(&db,"SELECT SUM(current_quantity) FROM stock_batches",&[]).unwrap(),3);assert_eq!(db::count(&db,"SELECT total_amount FROM sales",&[]).unwrap(),11500);
+ assert_eq!(f.request("PATCH",&path,token,json!({"status":"cancelled"})).unwrap_err().0,409);
+}
+#[test]
+fn customer_orders_exist_in_backend_but_are_disabled_by_default(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();let product=create_product(&f,token,"ONE",5,"1");
+ let code=owner["user"]["store_code"].as_str().unwrap();let store=owner["user"]["store_id"].as_str().unwrap();
+ let body=json!({"full_name":"Customer","phone":"+21622222222","password":"customer-password-123","store_code":code});
+ assert_eq!(f.request("POST","/api/auth/client/register","",body.clone()).unwrap_err().0,404);
+ f.request("PATCH",&format!("/api/stores/{store}"),token,json!({"name":"Test store","phone":"+21612345678","orders_enabled":true})).unwrap();
+ let client=f.request("POST","/api/auth/client/register","",body).unwrap();let client=client["token"].as_str().unwrap();
+ let products=f.request("GET","/api/products",client,json!({})).unwrap();assert!(products["products"][0].get("latest_cost_price").is_none());
+ let order_body=json!({"customer_name":"Customer","customer_phone":"+21622222222","items":[{"product_id":product,"quantity":1,"unit_price":"0.001"}]});
+ assert_eq!(f.request("POST","/api/orders/flat",client,order_body.clone()).unwrap_err().0,403);
+ let order=f.request("POST","/api/orders",client,order_body).unwrap();assert_eq!(order["total_amount"],5000);
+ assert_eq!(f.request("GET","/api/sales",client,json!({})).unwrap_err().0,403);
+}
+#[test]
+fn store_switching_changes_the_active_tenant_not_ownership(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();create_product(&f,token,"ONE",5,"1");
+ let store=f.request("POST","/api/stores",token,json!({"name":"Second store","phone":"+21612345678"})).unwrap();
+ let result=f.request("POST",&format!("/api/stores/{}/switch",store["id"].as_str().unwrap()),token,json!({})).unwrap();assert_eq!(result["user"]["store_name"],"Second store");
+ assert_eq!(f.request("GET","/api/products",token,json!({})).unwrap()["total"],0);
+ let other=f.owner("+21687654321");let other_store=other["user"]["store_id"].as_str().unwrap();
+ assert_eq!(f.request("POST",&format!("/api/stores/{other_store}/switch"),token,json!({})).unwrap_err().0,404);
+}
+#[test]
+fn reports_and_dates_are_validated(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();let product=create_product(&f,token,"ONE",5,"1");f.request("POST","/api/sales",token,cart(&product,1)).unwrap();
+ let report=f.request("GET","/api/reports/daily",token,json!({})).unwrap();assert_eq!(report["summary"]["revenue"],5000);assert_eq!(report["summary"]["gross_profit"],4000);
+ let db=db::connect(&f.config).unwrap();assert!(operations::validate_date(&db,"2026-02-30").is_err());assert!(operations::validate_date(&db,"2026-10-19").is_ok());
+}
