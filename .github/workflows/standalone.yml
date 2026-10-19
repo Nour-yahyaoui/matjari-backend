@@ -12,9 +12,6 @@ permissions:
   contents: read
 jobs:
   rust:
-    permissions:
-      contents: read
-      checks: write
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -25,27 +22,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: actix
-      - run: cargo test
-      - run: cargo clippy --all-targets
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets
       - run: python3 -m unittest discover -s tests -p '*_test.py' -v
-      - run: cargo generate-lockfile
       - uses: actions/upload-artifact@v4
         with:
           name: cargo-lock
           path: actix/Cargo.lock
-      - name: Publish resolved dependency metadata
-        if: github.event_name == 'push'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const lock = require('fs').readFileSync('actix/Cargo.lock', 'utf8');
-            for (let n=0; n*60000<lock.length; n++) {
-              await github.rest.checks.create({
-                ...context.repo, head_sha:context.sha, name:`cargo-lock-${n}`,
-                status:'completed', conclusion:'success',
-                output:{title:'Resolved standalone Rust dependency metadata',summary:'Cargo.lock, split into API-readable chunks.',text:lock.slice(n*60000,(n+1)*60000)}
-              });
-            }
   frontend:
     runs-on: ubuntu-24.04
     defaults:

@@ -12,7 +12,7 @@ Requirements: current stable Rust toolchain, C compiler (SQLite is bundled).
 cd actix
 cp .env.example .env
 # Set SESSION_KEY to a fresh random secret, e.g. openssl rand -hex 32
-cargo run
+cargo run --locked
 ```
 
 The server binds `0.0.0.0:8080`, initializes `data/matjari.sqlite`, and exposes
@@ -32,8 +32,8 @@ PostgreSQL migration and must not be imported into the original database.
 ## Checks
 
 ```sh
-cargo test
-cargo clippy --all-targets
+cargo test --locked
+cargo clippy --locked --all-targets
 python3 -m unittest discover -s tests -p '*_test.py' -v
 ```
 
@@ -55,3 +55,6 @@ writing anything. Stock, sale items, debt creation, audit entry and the saved re
 response commit together. Concurrent writers cannot oversell. Voids restore the exact
 original batches; records are retained, not physically deleted. A sale with debt
 repayments or a delivered-order reference cannot be voided through the sales endpoint.
+
+Deployment, backup and restore procedures: [DEPLOYMENT.md](DEPLOYMENT.md).
+Complete API contract: [API.md](API.md).

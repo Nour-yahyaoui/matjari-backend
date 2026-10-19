@@ -46,7 +46,7 @@ CPU/memory and log limits on the host. Keep `.env` private (`chmod 600 .env`).
 
 ## Without Docker
 
-1. Install current stable Rust and a C compiler. `cd actix && cargo build --release`.
+1. Install current stable Rust and a C compiler. `cd actix && cargo build --locked --release`.
 2. Set `SESSION_KEY`, `DATABASE_PATH` and `PORT`; run the binary under a dedicated
    OS user with write access only to its private data directory.
 3. In `front`, run `npm ci && npm run build`. Set `ACTIX_API_URL` to the private
