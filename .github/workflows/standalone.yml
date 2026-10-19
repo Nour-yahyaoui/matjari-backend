@@ -6,7 +6,7 @@ on:
     paths: ['actix/**', 'front/**', '.github/workflows/standalone.yml']
   workflow_dispatch:
 concurrency:
-  group: standalone-${{ github.ref }}
+  group: standalone-validation-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
