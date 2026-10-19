@@ -1,5 +1,8 @@
 # Matjari standalone API
 
+**Start here: [complete documentation hub](docs/README.md)** — setup, configuration,
+architecture, database, workflows, API examples, security, tests and troubleshooting.
+
 A native Actix Web service. It does not call, modify, or share a database with the
 original Next.js backend. `db.sql` in this folder creates a **new SQLite database**.
 The repository root's PostgreSQL schema is intentionally untouched.

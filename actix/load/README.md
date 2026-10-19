@@ -1,5 +1,8 @@
 # Load-testing the standalone Rust service with k6
 
+[Documentation hub](../docs/README.md) · [Testing strategy](../docs/TESTING.md) ·
+[Rate-limit/security reference](../docs/SECURITY.md)
+
 Use a test deployment and a **separate database**, with representative product,
 stock and sales data. Never point a write/stress test at a live store. This script
 reads business records only, although login/session/rate-limit bookkeeping changes.

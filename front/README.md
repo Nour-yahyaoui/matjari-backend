@@ -1,5 +1,10 @@
 # Matjari standalone frontend
 
+**[Complete documentation hub](../actix/docs/README.md)** ·
+[Quick start](../actix/docs/QUICKSTART.md) ·
+[Staff workflows](../actix/docs/WORKFLOWS.md) ·
+[Troubleshooting](../actix/docs/TROUBLESHOOTING.md)
+
 Next.js 16 frontend for the native Rust API in `../actix`. No original backend or
 fallback URL is used. All browser requests use the same-origin `/api` gateway;
 `ACTIX_API_URL` is a server-only setting.

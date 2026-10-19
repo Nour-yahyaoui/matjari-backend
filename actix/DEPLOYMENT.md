@@ -1,5 +1,8 @@
 # Standalone deployment and recovery
 
+[Documentation hub](docs/README.md) · [Configuration reference](docs/CONFIGURATION.md) ·
+[Security checklist](docs/SECURITY.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+
 ## Boundaries
 
 Deploy **only** `actix/` and `front/` as two new services. No root backend files or

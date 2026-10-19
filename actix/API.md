@@ -1,5 +1,8 @@
 # Native API contract
 
+[Documentation hub](docs/README.md) · [Copyable API recipes](docs/API_RECIPES.md) ·
+[Security and permissions](docs/SECURITY.md) · [Error troubleshooting](docs/TROUBLESHOOTING.md)
+
 Base URL: `/api`. JSON replies contain `success`. Errors use appropriate HTTP status
 codes and `{ "success": false, "error": "..." }`. All successful operations currently
 return HTTP 200. List endpoints accept `page` (1-based), `limit` (1–100), and `search`
