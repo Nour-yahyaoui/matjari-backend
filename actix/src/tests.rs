@@ -60,3 +60,36 @@ fn password_change_invalidates_other_sessions(){
  assert_eq!(f.request("GET","/api/products",other["token"].as_str().unwrap(),json!({})).unwrap_err().0,401);
  f.request("GET","/api/products",first,json!({})).unwrap();
 }
+fn create_product(f:&Fixture,token:&str,barcode:&str,quantity:i64,cost:&str)->String{
+ f.request("POST","/api/products",token,json!({"name":"Test product","barcode":barcode,"selling_price":"5.000","cost_price":cost,"initial_quantity":quantity,"min_stock_alert":2})).unwrap()["id"].as_str().unwrap().into()
+}
+#[test]
+fn catalog_barcodes_are_unique_per_active_store_and_can_be_empty(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();
+ create_product(&f,token,"12345",1,"2.000");
+ let duplicate=f.request("POST","/api/products",token,json!({"name":"Duplicate","barcode":"12345","selling_price":"2.000","cost_price":"1.000","initial_quantity":1}));
+ assert_eq!(duplicate.unwrap_err().0,409);
+ create_product(&f,token,"",0,"0");create_product(&f,token,"",0,"0");
+ let result=f.request("GET","/api/products",token,json!({})).unwrap();assert_eq!(result["total"],3);
+ assert_eq!(result["products"].as_array().unwrap().iter().map(|p|p["current_stock"].as_i64().unwrap()).sum::<i64>(),1);
+}
+#[test]
+fn restocking_and_damage_preserve_nonnegative_stock_and_audit(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();let product=create_product(&f,token,"CODE",5,"2.000");
+ f.request("POST","/api/stock",token,json!({"product_id":product,"quantity":3,"cost_price":"3.000"})).unwrap();
+ let stock=f.request("GET","/api/stock",token,json!({})).unwrap();let batch=stock["batches"][0]["id"].as_str().unwrap();
+ assert_eq!(f.request("POST","/api/stock/damage",token,json!({"batch_id":batch,"quantity":100,"notes":"Broken"})).unwrap_err().0,409);
+ f.request("POST","/api/stock/damage",token,json!({"batch_id":batch,"quantity":1,"notes":"Broken"})).unwrap();
+ let p=f.request("GET","/api/products",token,json!({})).unwrap();assert_eq!(p["products"][0]["current_stock"],7);
+ assert_eq!(f.request("DELETE",&format!("/api/products/{product}"),token,json!({})).unwrap_err().0,409);
+ let db=db::connect(&f.config).unwrap();assert_eq!(db::count(&db,"SELECT COUNT(*) FROM stock_movements WHERE movement_type='loss'",&[]).unwrap(),1);
+}
+#[test]
+fn employees_cannot_mutate_catalog_or_stock(){
+ let f=Fixture::new();let owner=f.owner("+21612345678");let token=owner["token"].as_str().unwrap();let product=create_product(&f,token,"CODE",5,"2.000");
+ f.request("POST","/api/employees",token,json!({"full_name":"Employee","phone":"+21622222222","password":"employee-password-123","daily_salary":"0"})).unwrap();
+ let employee=f.request("POST","/api/auth/login","",json!({"role":"employee","phone":"+21622222222","password":"employee-password-123"})).unwrap();let token=employee["token"].as_str().unwrap();
+ assert_eq!(f.request("POST","/api/stock",token,json!({"product_id":product,"quantity":1,"cost_price":"2"})).unwrap_err().0,403);
+ assert_eq!(f.request("GET","/api/employees",token,json!({})).unwrap_err().0,403);
+ f.request("GET","/api/products",token,json!({})).unwrap();
+}

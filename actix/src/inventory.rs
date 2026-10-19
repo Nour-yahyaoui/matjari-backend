@@ -2,7 +2,7 @@ use crate::{*,api,auth::Actor,db};
 use rusqlite::{Connection,params};
 use std::collections::BTreeMap;
 
-const PRODUCT_SELECT:&str="SELECT p.*,COALESCE((SELECT SUM(b.current_quantity) FROM stock_batches b WHERE b.product_id=p.id AND b.store_id=p.store_id),0) current_stock,COALESCE((SELECT cost_price FROM stock_batches b WHERE b.product_id=p.id AND b.store_id=p.store_id ORDER BY b.created_at DESC,b.id DESC LIMIT 1),0) latest_cost_price FROM products p";
+const PRODUCT_SELECT:&str="SELECT p.*,COALESCE((SELECT SUM(b.current_quantity) FROM stock_batches b WHERE b.product_id=p.id AND b.store_id=p.store_id),0) current_stock,COALESCE((SELECT cost_price FROM stock_batches b WHERE b.product_id=p.id AND b.store_id=p.store_id ORDER BY b.created_at DESC,b.rowid DESC LIMIT 1),0) latest_cost_price FROM products p";
 pub fn products(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
  let(limit,offset,search)=api::pagination(i)?;
  let filter=" WHERE p.store_id=?1 AND p.is_archived=0 AND (p.name LIKE '%'||?2||'%' OR p.barcode=?2 OR p.category LIKE '%'||?2||'%')";
@@ -22,10 +22,11 @@ pub fn create_product(db:&Connection,a:&Actor,b:&Value)->Result<Value>{
  Ok(json!({"success":true,"id":product}))
 }
 pub fn update_product(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
- a.manager()?;let product=api::path_id(i,3)?;
+ a.manager()?;if i.path.split('/').count()!=4{return Err(missing());}let product=api::path_id(i,3)?;
  db::one(db,"SELECT id FROM products WHERE id=?1 AND store_id=?2 AND is_archived=0",&[&product,&a.store])?;
  if i.method=="DELETE"{
-  // Keep history and batches. Archiving never erases an accounting reference.
+  // Keep history and batches. Never strand sellable stock in an archived product.
+  if db::count(db,"SELECT COALESCE(SUM(current_quantity),0) FROM stock_batches WHERE product_id=?1 AND store_id=?2",&[&product,&a.store])?>0{return Err(Error(409,"Sell or record removal of remaining stock before archiving".into()));}
   db.execute("UPDATE products SET is_archived=1 WHERE id=?1 AND store_id=?2",params![product,a.store])?;
  }else if i.method=="PUT"||i.method=="PATCH"{
   let b=&i.body;let name=text(b,"name",2,200)?;let barcode=optional(b,"barcode",100)?;let category=optional(b,"category",100)?;let price=money(b,"selling_price",false)?;let min=integer(b,"min_stock_alert",0,1_000_000)?;
@@ -48,10 +49,10 @@ pub fn restock(db:&Connection,a:&Actor,b:&Value)->Result<Value>{
  intake(db,a,product,quantity,cost,&supplier)?;db::audit(db,a,"stock.restock",product)?;Ok(json!({"success":true}))
 }
 pub fn stock_read(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
- let(limit,offset,_)=api::pagination(i)?;
+ let(limit,offset,search)=api::pagination(i)?;
  if i.path=="/api/stock" {
-  let batches=db::rows(db,"SELECT b.*,p.name product_name,p.barcode FROM stock_batches b JOIN products p ON p.id=b.product_id AND p.store_id=b.store_id WHERE b.store_id=?1 AND b.current_quantity>0 ORDER BY b.created_at DESC,b.id LIMIT ?2 OFFSET ?3",&[&a.store,&limit,&offset])?;
-  let total=db::count(db,"SELECT COUNT(*) FROM stock_batches WHERE store_id=?1 AND current_quantity>0",&[&a.store])?;
+  let batches=db::rows(db,"SELECT b.*,p.name product_name,p.barcode FROM stock_batches b JOIN products p ON p.id=b.product_id AND p.store_id=b.store_id WHERE b.store_id=?1 AND b.current_quantity>0 AND (p.name LIKE '%'||?4||'%' OR p.barcode=?4) ORDER BY b.created_at DESC,b.rowid DESC LIMIT ?2 OFFSET ?3",&[&a.store,&limit,&offset,&search])?;
+  let total=db::count(db,"SELECT COUNT(*) FROM stock_batches b JOIN products p ON p.id=b.product_id AND p.store_id=b.store_id WHERE b.store_id=?1 AND b.current_quantity>0 AND (p.name LIKE '%'||?2||'%' OR p.barcode=?2)",&[&a.store,&search])?;
   return Ok(json!({"success":true,"batches":batches,"total":total}));
  }
  let kind=if i.path.ends_with("damage-list"){"loss"}else{""};
@@ -86,7 +87,7 @@ pub fn sell(db:&Connection,a:&Actor,b:&Value)->Result<Value>{
   let price=override_price.unwrap_or(p["selling_price"].as_i64().unwrap());
   total=total.checked_add(price.checked_mul(quantity).ok_or_else(||bad("Sale is too large"))?).ok_or_else(||bad("Sale is too large"))?;
   if total>999_999_999{return Err(bad("Sale exceeds maximum amount"));}
-  let batches=db::rows(db,"SELECT id,current_quantity,cost_price FROM stock_batches WHERE store_id=?1 AND product_id=?2 AND current_quantity>0 ORDER BY created_at,id",&[&a.store,&product])?;
+  let batches=db::rows(db,"SELECT id,current_quantity,cost_price FROM stock_batches WHERE store_id=?1 AND product_id=?2 AND current_quantity>0 ORDER BY created_at,rowid",&[&a.store,&product])?;
   let mut left=quantity;
   for batch in batches{
    if left==0{break;}let take=left.min(batch["current_quantity"].as_i64().unwrap());let cost=batch["cost_price"].as_i64().unwrap();
@@ -118,6 +119,7 @@ pub fn sales_read(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
  Ok(json!({"success":true,"sales":rows,"total":total}))
 }
 pub fn sale_detail(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
+ if i.path.split('/').count()!=4{return Err(missing());}
  let sale=api::path_id(i,3)?;
  let row=db::one(db,"SELECT * FROM sales WHERE id=?1 AND store_id=?2",&[&sale,&a.store])?;
  if a.role=="employee"&&row["user_id"]!=a.id{return Err(denied());}
@@ -127,6 +129,7 @@ pub fn sale_detail(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
 pub fn void_sale(db:&Connection,a:&Actor,i:&Input)->Result<Value>{
  a.manager()?;
  if i.method!="DELETE"{return Err(Error(405,"Sales are immutable; void and record a corrected sale".into()));}
+ if i.path.split('/').count()!=4{return Err(missing());}
  let sale=api::path_id(i,3)?;
  let row=db::one(db,"SELECT status FROM sales WHERE id=?1 AND store_id=?2",&[&sale,&a.store])?;
  if row["status"]!="completed"{return Err(Error(409,"Sale was already voided".into()));}
