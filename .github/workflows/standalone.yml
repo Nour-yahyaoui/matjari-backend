@@ -1,0 +1,44 @@
+name: Standalone services
+on:
+  push:
+    paths: ['actix/**', 'front/**', '.github/workflows/standalone.yml']
+  pull_request:
+    paths: ['actix/**', 'front/**', '.github/workflows/standalone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: actix
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: actix
+      - run: cargo test
+      - run: cargo clippy --all-targets
+      - run: python3 -m unittest discover -s tests -p '*_test.py' -v
+      - run: cargo generate-lockfile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock
+          path: actix/Cargo.lock
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: front
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

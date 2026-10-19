@@ -1,0 +1,42 @@
+# Matjari standalone API
+
+A native Actix Web service. It does not call, modify, or share a database with the
+original Next.js backend. `db.sql` in this folder creates a **new SQLite database**.
+The repository root's PostgreSQL schema is intentionally untouched.
+
+## Local startup
+
+Requirements: current stable Rust toolchain, C compiler (SQLite is bundled).
+
+```sh
+cd actix
+cp .env.example .env
+# Set SESSION_KEY to a fresh random secret, e.g. openssl rand -hex 32
+cargo run
+```
+
+The server binds `0.0.0.0:8080`, initializes `data/matjari.sqlite`, and exposes
+`GET /api/health`. Never use this data path for the original backend's database.
+`ALLOW_REGISTRATION=true` permits owner/store sign-up. Turn it off after creating
+your accounts if you do not want public store registration.
+
+## Storage decision
+
+SQLite WAL is suitable for a single API server with persistent local storage.
+All money is stored as integer millimes (1 TND = 1000). API monetary **inputs are
+strings**, e.g. `"12.345"`; monetary **outputs are integer millimes**.
+Business-day reports use Africa/Tunis (UTC+1). Timestamps are Unix seconds UTC.
+Use PostgreSQL instead for a multi-replica API deployment; this schema is not a
+PostgreSQL migration and must not be imported into the original database.
+
+## Checks
+
+```sh
+cargo test
+cargo clippy --all-targets
+python3 -m unittest discover -s tests -p '*_test.py' -v
+```
+
+GitHub Actions runs the Rust checks on every standalone-service change. The local
+Arena environment currently has no Rust toolchain and blocks Rust download hosts;
+a successful Python schema check alone is not evidence that Rust compiled.
