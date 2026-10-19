@@ -41,3 +41,9 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
+
+# New services
+/front/node_modules/
+/front/.next/
+/actix/target/
+!**/.env.example
