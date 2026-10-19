@@ -1,6 +1,9 @@
 import type { NextConfig } from 'next';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 const config: NextConfig = {
   poweredByHeader: false,
+  turbopack: {root: path.dirname(fileURLToPath(import.meta.url))},
   allowedDevOrigins: ['*.e2b.app'],
   async headers() { return [{source:'/:path*', headers:[
     {key:'X-Content-Type-Options',value:'nosniff'},
