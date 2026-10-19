@@ -1,4 +1,4 @@
-export interface User {id:string;full_name:string;phone:string;role:'manager'|'employee'|'client';store_id:string;store_name:string;store_code:string;plan_type:string;address:string;orders_enabled:number;delivery_fee:number}
+export interface User {id:string;full_name:string;phone:string;role:'manager'|'employee'|'client';store_id:string;store_name:string;store_phone:string;store_code:string;plan_type:string;address:string;orders_enabled:number;delivery_fee:number}
 export interface Product {id:string;name:string;barcode:string|null;category:string;selling_price:number;min_stock_alert:number;current_stock:number;latest_cost_price:number;created_at:number}
 export type Cell = string|number|null;
 export type Row = Record<string,Cell>;
