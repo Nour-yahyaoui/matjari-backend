@@ -204,8 +204,8 @@ export async function POST(request: NextRequest) {
     if (existing) {
       const similarResult = await sql`
         SELECT id, name FROM products 
-        WHERE store_id = ${storeId} AND name % ${name} AND is_archived = false
-        ORDER BY similarity(name, ${name}) DESC LIMIT 1
+        WHERE store_id = ${storeId} AND name ILIKE ${`%${name}%`} AND is_archived = false
+        ORDER BY name LIMIT 1
       `;
       const similar = getFirstRow(similarResult);
 
